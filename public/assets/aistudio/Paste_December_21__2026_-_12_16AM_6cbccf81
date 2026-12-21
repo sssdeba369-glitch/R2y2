@@ -1,0 +1,2280 @@
+1
+3-Dot Menu Toggle Button
+Off / Open / Running status indicator inside the browser 3-dot menu (BrowserChrome.tsx + App.tsx).
+2
+Floating Bubble Mode (Minimized)
+Draggable bubble; single-tap Start/Stop (auto-targets primary button if 0 steps); double-tap expands panel.
+3
+Expanded Draggable & Resizable Panel
+Header drag bar to move anywhere, bottom-right handle to resize width (240-420px), saved in localStorage.
+4
+Target Picking Mode (+ Target)
+Fullscreen crosshair layer to tap anywhere on the page and auto-detect element label.
+5
+Draggable Numbered Target Pins (1, 2, 3...)
+Drag pins to reposition + auto-relabel, speed badge below each pin, and animated purple ripple on click.
+6
+Per-Target Delay Dialog
+Tap any pin or step delay badge to set exact Millisecond(s), Second(s), or Minute(s) delay.
+7
+Customize Size Drawer
+Sliders for Bubble Size (42-84px), Pin Size (24-48px), Panel Width (240-420px) + Small/Medium/Large presets.
+8
+Default Speed, Presets, Loop & Auto Back
+-0.2s/+0.2s buttons, slider (100-8000ms), presets (300ms, 1s, 2s, 3s, 5s), Loop toggle, + Back step, Auto Back after click.
+9
+Execution Engine & Anti-Detection
+elementFromPoint real click dispatch, smart modal/history back, and optional +/-10% delay & +/-0.7% x/y jitter.
+10
+Settings Modal & Saved Configurations
+Rename config, LOAD CONFIGURATION, Save New, Delete, Stop after (Indefinite / HH:MM:SS / Cycles) & Anti-detection.
+Files Included in This PDF:
+1. src/types/browser.ts (lines 71-102) 4. src/components/AutoClickerOverlay.tsx (full)
+2. src/components/BrowserChrome.tsx (786-809) 5. src/components/AutoClickerSettingsModal.tsx (full)
+3. src/App.tsx (state, runner, wiring)
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 1 of 28 Part 1 - Auto Clicker Types (src/types/browser.ts)
+Lines 71-102: AutoClickerStep, StopCondition, AutoClickerSettings, SavedAutoClickerConfig
+ 71 | export interface AutoClickerStep {
+ 72 | id: string;
+ 73 | type: 'click' | 'back';
+ 74 | xPct?: number;
+ 75 | yPct?: number;
+ 76 | label: string;
+ 77 | delayMs?: number;
+ 78 | }
+ 79 | 
+ 80 | export type StopCondition = 'indefinite' | 'time' | 'cycles';
+ 81 | 
+ 82 | export interface AutoClickerSettings {
+ 83 | configId: string;
+ 84 | configName: string;
+ 85 | stopCondition: StopCondition;
+ 86 | durationSeconds: number;
+ 87 | maxCycles: number;
+ 88 | antiDetection: boolean;
+ 89 | }
+ 90 | 
+ 91 | export interface SavedAutoClickerConfig {
+ 92 | id: string;
+ 93 | name: string;
+ 94 | steps: AutoClickerStep[];
+ 95 | intervalMs: number;
+ 96 | autoBackAfterClick: boolean;
+ 97 | stopCondition: StopCondition;
+ 98 | durationSeconds: number;
+ 99 | maxCycles: number;
+ 100 | antiDetection: boolean;
+ 101 | savedAt: number;
+ 102 | }
+Part 2 - 3-Dot Menu Toggle Button (src/components/BrowserChrome.tsx)
+Mode 1 | Lines 786-809: Auto Clicker On / Open / Running button inside 3-dot menu
+ 786 | <button
+ 787 | type="button"
+ 788 | onClick={() => {
+ 789 | onToggleAutoClicker();
+ 790 | setShowMoreMenu(false);
+ 791 | }}
+ 792 | className="w-full px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-white/5 tran
+ sition-colors text-left"
+ 793 | >
+ 794 | <span className="flex items-center gap-3">
+ 795 | <MousePointerClick className="w-4 h-4 text-[#c084fc]" />
+ 796 | <span className="font-medium text-white">Auto Clicker</span>
+ 797 | </span>
+ 798 | <span
+ 799 | className={`text-[11px] font-semibold ${
+ 800 | isAutoClickerRunning
+ 801 | ? 'text-emerald-400'
+ 802 | : isAutoClickerOpen
+ 803 | ? 'text-[#c084fc]'
+ 804 | : 'text-zinc-400'
+ 805 | }`}
+ 806 | >
+ 807 | {isAutoClickerRunning ? 'Running' : isAutoClickerOpen ? 'Open' : 'Off'}
+ 808 | </span>
+ 809 | </button>
+Part 3A - Storage Keys & Defaults (src/App.tsx)
+Lines 23-40: localStorage keys & DEFAULT_AUTOCLICKER_SETTINGS
+ 23 | const STORAGE_KEYS = {
+ 24 | tabs: 'cubig_browser_tabs_v3',
+ 25 | activeTabId: 'cubig_browser_active_tab_v3',
+ 26 | bookmarks: 'cubig_browser_bookmarks_v2',
+ 27 | history: 'cubig_browser_history_v2',
+ 28 | autoClickerSettings: 'cubig_autoclicker_settings_v1',
+ 29 | autoClickerConfigs: 'cubig_autoclicker_configs_v1',
+ 30 | uiPrefs: 'cubig_browser_ui_prefs_v1',
+ 31 | };
+ 32 | 
+ 33 | const DEFAULT_AUTOCLICKER_SETTINGS: AutoClickerSettings = {
+ 34 | configId: 'config-0',
+ 35 | configName: 'Config 0',
+ 36 | stopCondition: 'indefinite',
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 2 of 28 Part 3A - Storage Keys & Defaults (src/App.tsx) (continued)
+ 37 | durationSeconds: 300,
+ 38 | maxCycles: 10,
+ 39 | antiDetection: false,
+ 40 | };
+Part 3B - Auto Clicker State (src/App.tsx)
+Lines 255-303: Steps, intervals, loop, auto-back, cycles, timer, saved configs, ripple
+ 255 | // Auto Clicker state
+ 256 | const [autoClickerOpen, setAutoClickerOpen] = useState(false);
+ 257 | const [autoClickerRunning, setAutoClickerRunning] = useState(false);
+ 258 | const [isPickingTarget, setIsPickingTarget] = useState(false);
+ 259 | const [autoClickerSteps, setAutoClickerSteps] = useState<AutoClickerStep[]>([]);
+ 260 | const [activeStepIndex, setActiveStepIndex] = useState<number | null>(null);
+ 261 | const [autoClickerIntervalMs, setAutoClickerIntervalMs] = useState(2000);
+ 262 | const [autoBackAfterClick, setAutoBackAfterClick] = useState(true);
+ 263 | const [loopAutoClicker, setLoopAutoClicker] = useState(true);
+ 264 | const [autoClickCount, setAutoClickCount] = useState(0);
+ 265 | const [cyclesCompleted, setCyclesCompleted] = useState(0);
+ 266 | const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+ 267 | const [autoClickerSettings, setAutoClickerSettings] = useState<AutoClickerSettings>(() => {
+ 268 | try {
+ 269 | const saved = localStorage.getItem(STORAGE_KEYS.autoClickerSettings);
+ 270 | if (saved) return JSON.parse(saved);
+ 271 | } catch {
+ 272 | // ignore
+ 273 | }
+ 274 | return DEFAULT_AUTOCLICKER_SETTINGS;
+ 275 | });
+ 276 | const [savedConfigs, setSavedConfigs] = useState<SavedAutoClickerConfig[]>(() => {
+ 277 | try {
+ 278 | const saved = localStorage.getItem(STORAGE_KEYS.autoClickerConfigs);
+ 279 | if (saved) return JSON.parse(saved);
+ 280 | } catch {
+ 281 | // ignore
+ 282 | }
+ 283 | return [
+ 284 | {
+ 285 | id: 'config-0',
+ 286 | name: 'Config 0',
+ 287 | steps: [],
+ 288 | intervalMs: 2000,
+ 289 | autoBackAfterClick: true,
+ 290 | stopCondition: 'indefinite',
+ 291 | durationSeconds: 300,
+ 292 | maxCycles: 10,
+ 293 | antiDetection: false,
+ 294 | savedAt: Date.now(),
+ 295 | },
+ 296 | ];
+ 297 | });
+ 298 | const [ripplePoint, setRipplePoint] = useState<{
+ 299 | xPct: number;
+ 300 | yPct: number;
+ 301 | key: number;
+ 302 | } | null>(null);
+ 303 | 
+Part 3C - Execution Engine, Smart Back & Anti-Detection (src/App.tsx)
+Mode 9 | Lines 687-929: performSmartBack, performAutoClick, persistence, countdown & loop
+ 687 | const performSmartBack = useCallback(() => {
+ 688 | const mainEl = viewportRef.current;
+ 689 | if (mainEl) {
+ 690 | // 1. If a page modal/dialog is open inside the portal, close it first
+ 691 | const closeBtn = mainEl.querySelector(
+ 692 | 'button[aria-label^="Close"]'
+ 693 | ) as HTMLElement | null;
+ 694 | if (closeBtn) {
+ 695 | closeBtn.click();
+ 696 | return;
+ 697 | }
+ 698 | }
+ 699 | 
+ 700 | // 2. Otherwise use browser tab history Back
+ 701 | setTabs((prev) => {
+ 702 | const current = prev.find((t) => t.id === activeTab.id);
+ 703 | if (!current || current.historyIndex <= 0) {
+ 704 | // Fallback: click in-page back button if present
+ 705 | const pageBack = mainEl?.querySelector(
+ 706 | 'button[aria-label="Go back"]'
+ 707 | ) as HTMLElement | null;
+ 708 | pageBack?.click();
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 3 of 28 Part 3C - Execution Engine, Smart Back & Anti-Detection (src/App.tsx) (continued)
+ 709 | return prev;
+ 710 | }
+ 711 | const nextIdx = current.historyIndex - 1;
+ 712 | const prevUrl = current.history[nextIdx];
+ 713 | const info = classifyUrl(prevUrl);
+ 714 | return prev.map((tab) =>
+ 715 | tab.id === current.id
+ 716 | ? {
+ 717 | ...tab,
+ 718 | url: prevUrl,
+ 719 | title: info.title,
+ 720 | faviconType: info.faviconType,
+ 721 | historyIndex: nextIdx,
+ 722 | }
+ 723 | : tab
+ 724 | );
+ 725 | });
+ 726 | }, [activeTab.id]);
+ 727 | 
+ 728 | const performAutoClick = useCallback((xPct: number, yPct: number) => {
+ 729 | const container = viewportRef.current;
+ 730 | if (!container) return;
+ 731 | const rect = container.getBoundingClientRect();
+ 732 | const clientX = rect.left + (xPct / 100) * rect.width;
+ 733 | const clientY = rect.top + (yPct / 100) * rect.height;
+ 734 | 
+ 735 | const uiEls = Array.from(
+ 736 | document.querySelectorAll('.autoclicker-ui')
+ 737 | ) as HTMLElement[];
+ 738 | uiEls.forEach((el) => {
+ 739 | el.style.pointerEvents = 'none';
+ 740 | });
+ 741 | const rawTarget = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
+ 742 | uiEls.forEach((el) => {
+ 743 | el.style.pointerEvents = '';
+ 744 | });
+ 745 | 
+ 746 | setRipplePoint({ xPct, yPct, key: Date.now() });
+ 747 | setAutoClickCount((c) => c + 1);
+ 748 | 
+ 749 | if (rawTarget && container.contains(rawTarget)) {
+ 750 | const clickable =
+ 751 | (rawTarget.closest(
+ 752 | 'button, a, input, select, textarea, [role="button"]'
+ 753 | ) as HTMLElement | null) || rawTarget;
+ 754 | clickable.click();
+ 755 | if (clickable.tagName === 'INPUT' || clickable.tagName === 'TEXTAREA') {
+ 756 | clickable.focus();
+ 757 | }
+ 758 | }
+ 759 | }, []);
+ 760 | 
+ 761 | const stepIndexRef = useRef(0);
+ 762 | const cyclesCompletedRef = useRef(0);
+ 763 | const autoBackTimeoutRef = useRef<number | null>(null);
+ 764 | const stepTimerRef = useRef<number | null>(null);
+ 765 | const stepsRef = useRef(autoClickerSteps);
+ 766 | const intervalRef = useRef(autoClickerIntervalMs);
+ 767 | const autoBackRef = useRef(autoBackAfterClick);
+ 768 | const loopRef = useRef(loopAutoClicker);
+ 769 | const settingsRef = useRef(autoClickerSettings);
+ 770 | 
+ 771 | stepsRef.current = autoClickerSteps;
+ 772 | intervalRef.current = autoClickerIntervalMs;
+ 773 | autoBackRef.current = autoBackAfterClick;
+ 774 | loopRef.current = loopAutoClicker;
+ 775 | settingsRef.current = autoClickerSettings;
+ 776 | 
+ 777 | useEffect(() => {
+ 778 | try {
+ 779 | localStorage.setItem(
+ 780 | STORAGE_KEYS.autoClickerSettings,
+ 781 | JSON.stringify(autoClickerSettings)
+ 782 | );
+ 783 | } catch {
+ 784 | // ignore
+ 785 | }
+ 786 | }, [autoClickerSettings]);
+ 787 | 
+ 788 | useEffect(() => {
+ 789 | try {
+ 790 | localStorage.setItem(STORAGE_KEYS.autoClickerConfigs, JSON.stringify(savedConfigs));
+ 791 | } catch {
+ 792 | // ignore
+ 793 | }
+ 794 | }, [savedConfigs]);
+ 795 | 
+ 796 | // Countdown timer when Stop After = Amount of time
+ 797 | useEffect(() => {
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 4 of 28 Part 3C - Execution Engine, Smart Back & Anti-Detection (src/App.tsx) (continued)
+ 798 | if (!autoClickerRunning || autoClickerSettings.stopCondition !== 'time') {
+ 799 | setRemainingSeconds(null);
+ 800 | return;
+ 801 | }
+ 802 | 
+ 803 | let left = Math.max(1, autoClickerSettings.durationSeconds);
+ 804 | setRemainingSeconds(left);
+ 805 | 
+ 806 | const countdown = window.setInterval(() => {
+ 807 | left -= 1;
+ 808 | if (left <= 0) {
+ 809 | window.clearInterval(countdown);
+ 810 | setRemainingSeconds(0);
+ 811 | setAutoClickerRunning(false);
+ 812 | setActiveStepIndex(null);
+ 813 | showToast('Auto Clicker stopped: time limit reached');
+ 814 | } else {
+ 815 | setRemainingSeconds(left);
+ 816 | }
+ 817 | }, 1000);
+ 818 | 
+ 819 | return () => window.clearInterval(countdown);
+ 820 | }, [
+ 821 | autoClickerRunning,
+ 822 | autoClickerSettings.stopCondition,
+ 823 | autoClickerSettings.durationSeconds,
+ 824 | ]);
+ 825 | 
+ 826 | useEffect(() => {
+ 827 | if (!autoClickerRunning) {
+ 828 | setActiveStepIndex(null);
+ 829 | if (autoBackTimeoutRef.current) {
+ 830 | window.clearTimeout(autoBackTimeoutRef.current);
+ 831 | autoBackTimeoutRef.current = null;
+ 832 | }
+ 833 | if (stepTimerRef.current) {
+ 834 | window.clearTimeout(stepTimerRef.current);
+ 835 | stepTimerRef.current = null;
+ 836 | }
+ 837 | return;
+ 838 | }
+ 839 | 
+ 840 | if (stepsRef.current.length === 0) {
+ 841 | setAutoClickerRunning(false);
+ 842 | return;
+ 843 | }
+ 844 | 
+ 845 | let cancelled = false;
+ 846 | stepIndexRef.current = 0;
+ 847 | cyclesCompletedRef.current = 0;
+ 848 | setCyclesCompleted(0);
+ 849 | 
+ 850 | const scheduleNext = () => {
+ 851 | if (cancelled || stepsRef.current.length === 0) return;
+ 852 | 
+ 853 | const idx = stepIndexRef.current % stepsRef.current.length;
+ 854 | const step = stepsRef.current[idx];
+ 855 | const baseDelay = Math.max(50, step.delayMs ?? intervalRef.current);
+ 856 | const anti = settingsRef.current.antiDetection;
+ 857 | const stepDelay = anti
+ 858 | ? Math.max(50, Math.round(baseDelay * (0.9 + Math.random() * 0.2)))
+ 859 | : baseDelay;
+ 860 | 
+ 861 | setActiveStepIndex(idx);
+ 862 | 
+ 863 | if (step.type === 'click' && step.xPct !== undefined && step.yPct !== undefined) {
+ 864 | const jitterX = anti ? (Math.random() - 0.5) * 1.4 : 0;
+ 865 | const jitterY = anti ? (Math.random() - 0.5) * 1.4 : 0;
+ 866 | performAutoClick(
+ 867 | Math.max(2, Math.min(98, step.xPct + jitterX)),
+ 868 | Math.max(2, Math.min(98, step.yPct + jitterY))
+ 869 | );
+ 870 | if (autoBackRef.current) {
+ 871 | const backDelay = Math.min(1200, Math.max(30, Math.floor(stepDelay * 0.55)));
+ 872 | autoBackTimeoutRef.current = window.setTimeout(() => {
+ 873 | if (!cancelled) performSmartBack();
+ 874 | }, backDelay);
+ 875 | }
+ 876 | } else if (step.type === 'back') {
+ 877 | performSmartBack();
+ 878 | }
+ 879 | 
+ 880 | const nextIdx = idx + 1;
+ 881 | const finishedCycle = nextIdx >= stepsRef.current.length;
+ 882 | 
+ 883 | if (finishedCycle) {
+ 884 | cyclesCompletedRef.current += 1;
+ 885 | setCyclesCompleted(cyclesCompletedRef.current);
+ 886 | 
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 5 of 28 Part 3C - Execution Engine, Smart Back & Anti-Detection (src/App.tsx) (continued)
+ 887 | if (!loopRef.current) {
+ 888 | stepTimerRef.current = window.setTimeout(() => {
+ 889 | if (!cancelled) {
+ 890 | setAutoClickerRunning(false);
+ 891 | setActiveStepIndex(null);
+ 892 | }
+ 893 | }, Math.min(900, stepDelay));
+ 894 | return;
+ 895 | }
+ 896 | 
+ 897 | if (
+ 898 | settingsRef.current.stopCondition === 'cycles' &&
+ 899 | cyclesCompletedRef.current >= settingsRef.current.maxCycles
+ 900 | ) {
+ 901 | stepTimerRef.current = window.setTimeout(() => {
+ 902 | if (!cancelled) {
+ 903 | setAutoClickerRunning(false);
+ 904 | setActiveStepIndex(null);
+ 905 | showToast(`Completed ${settingsRef.current.maxCycles} cycles`);
+ 906 | }
+ 907 | }, Math.min(900, stepDelay));
+ 908 | return;
+ 909 | }
+ 910 | }
+ 911 | 
+ 912 | stepIndexRef.current = nextIdx % stepsRef.current.length;
+ 913 | stepTimerRef.current = window.setTimeout(scheduleNext, stepDelay);
+ 914 | };
+ 915 | 
+ 916 | scheduleNext();
+ 917 | 
+ 918 | return () => {
+ 919 | cancelled = true;
+ 920 | if (stepTimerRef.current) {
+ 921 | window.clearTimeout(stepTimerRef.current);
+ 922 | stepTimerRef.current = null;
+ 923 | }
+ 924 | if (autoBackTimeoutRef.current) {
+ 925 | window.clearTimeout(autoBackTimeoutRef.current);
+ 926 | autoBackTimeoutRef.current = null;
+ 927 | }
+ 928 | };
+ 929 | }, [autoClickerRunning, performAutoClick, performSmartBack]);
+Part 3D - 3-Dot Toggle Callback (src/App.tsx)
+Mode 1 | Lines 975-983: onToggleAutoClicker handler passed to BrowserChrome
+ 975 | onToggleAutoClicker={() => {
+ 976 | setAutoClickerOpen((prev) => {
+ 977 | if (prev) {
+ 978 | setAutoClickerRunning(false);
+ 979 | setIsPickingTarget(false);
+ 980 | }
+ 981 | return !prev;
+ 982 | });
+ 983 | }}
+Part 3E - AutoClickerOverlay JSX Wiring (src/App.tsx)
+Modes 1-10 | Lines 1292-1435: Add/update/delete steps, quick start, save/load/delete configs
+1292 | {/* Auto Clicker Floating Widget & Target Pins */}
+1293 | {autoClickerOpen && (
+1294 | <AutoClickerOverlay
+1295 | steps={autoClickerSteps}
+1296 | activeStepIndex={activeStepIndex}
+1297 | isRunning={autoClickerRunning}
+1298 | isPicking={isPickingTarget}
+1299 | intervalMs={autoClickerIntervalMs}
+1300 | autoBackAfterClick={autoBackAfterClick}
+1301 | loopMode={loopAutoClicker}
+1302 | clickCount={autoClickCount}
+1303 | cyclesCompleted={cyclesCompleted}
+1304 | remainingSeconds={remainingSeconds}
+1305 | settings={autoClickerSettings}
+1306 | savedConfigs={savedConfigs}
+1307 | ripplePoint={ripplePoint}
+1308 | viewportRef={viewportRef}
+1309 | onStartPicking={() => setIsPickingTarget(true)}
+1310 | onCancelPicking={() => setIsPickingTarget(false)}
+1311 | onAddClickStep={(xPct, yPct, label) => {
+1312 | setAutoClickerSteps((prev) => [
+1313 | ...prev,
+1314 | {
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 6 of 28 Part 3E - AutoClickerOverlay JSX Wiring (src/App.tsx) (continued)
+1315 | id: `step-${Date.now()}`,
+1316 | type: 'click',
+1317 | xPct,
+1318 | yPct,
+1319 | label,
+1320 | delayMs: autoClickerIntervalMs,
+1321 | },
+1322 | ]);
+1323 | setIsPickingTarget(false);
+1324 | }}
+1325 | onUpdateStep={(id, patch) => {
+1326 | setAutoClickerSteps((prev) =>
+1327 | prev.map((step) => (step.id === id ? { ...step, ...patch } : step))
+1328 | );
+1329 | }}
+1330 | onAddBackStep={() =>
+1331 | setAutoClickerSteps((prev) => [
+1332 | ...prev,
+1333 | { id: `step-${Date.now()}`, type: 'back', label: 'Auto Back' },
+1334 | ])
+1335 | }
+1336 | onRemoveStep={(id) =>
+1337 | setAutoClickerSteps((prev) => prev.filter((s) => s.id !== id))
+1338 | }
+1339 | onClearSteps={() => setAutoClickerSteps([])}
+1340 | onToggleRun={() => setAutoClickerRunning((r) => !r)}
+1341 | onQuickStart={(xPct, yPct, label) => {
+1342 | const newStep: AutoClickerStep = {
+1343 | id: `step-${Date.now()}`,
+1344 | type: 'click',
+1345 | xPct,
+1346 | yPct,
+1347 | label,
+1348 | delayMs: autoClickerIntervalMs,
+1349 | };
+1350 | stepsRef.current = [newStep];
+1351 | setAutoClickerSteps([newStep]);
+1352 | setIsPickingTarget(false);
+1353 | setAutoClickerRunning(true);
+1354 | showToast(`Auto Click started on "${label}"`);
+1355 | }}
+1356 | onChangeInterval={(ms) => setAutoClickerIntervalMs(ms)}
+1357 | onToggleAutoBack={() => setAutoBackAfterClick((b) => !b)}
+1358 | onToggleLoop={() => setLoopAutoClicker((l) => !l)}
+1359 | onSaveSettings={(next) => {
+1360 | setAutoClickerSettings(next);
+1361 | if (next.stopCondition === 'cycles' || next.stopCondition === 'time') {
+1362 | setLoopAutoClicker(true);
+1363 | }
+1364 | setSavedConfigs((prev) => {
+1365 | const exists = prev.some((c) => c.id === next.configId);
+1366 | const updatedEntry: SavedAutoClickerConfig = {
+1367 | id: next.configId,
+1368 | name: next.configName,
+1369 | steps: autoClickerSteps,
+1370 | intervalMs: autoClickerIntervalMs,
+1371 | autoBackAfterClick,
+1372 | stopCondition: next.stopCondition,
+1373 | durationSeconds: next.durationSeconds,
+1374 | maxCycles: next.maxCycles,
+1375 | antiDetection: next.antiDetection,
+1376 | savedAt: Date.now(),
+1377 | };
+1378 | if (exists) {
+1379 | return prev.map((c) => (c.id === next.configId ? updatedEntry : c));
+1380 | }
+1381 | return [...prev, updatedEntry];
+1382 | });
+1383 | showToast(`Saved ${next.configName}`);
+1384 | }}
+1385 | onSaveAsNewConfig={(name, next) => {
+1386 | const newId = `config-${Date.now()}`;
+1387 | const updated: AutoClickerSettings = {
+1388 | ...next,
+1389 | configId: newId,
+1390 | configName: name,
+1391 | };
+1392 | setAutoClickerSettings(updated);
+1393 | setSavedConfigs((prev) => [
+1394 | ...prev,
+1395 | {
+1396 | id: newId,
+1397 | name,
+1398 | steps: autoClickerSteps,
+1399 | intervalMs: autoClickerIntervalMs,
+1400 | autoBackAfterClick,
+1401 | stopCondition: next.stopCondition,
+1402 | durationSeconds: next.durationSeconds,
+1403 | maxCycles: next.maxCycles,
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 7 of 28 Part 3E - AutoClickerOverlay JSX Wiring (src/App.tsx) (continued)
+1404 | antiDetection: next.antiDetection,
+1405 | savedAt: Date.now(),
+1406 | },
+1407 | ]);
+1408 | showToast(`Created ${name}`);
+1409 | }}
+1410 | onLoadConfig={(cfg) => {
+1411 | setAutoClickerRunning(false);
+1412 | setAutoClickerSteps(cfg.steps);
+1413 | setAutoClickerIntervalMs(cfg.intervalMs);
+1414 | setAutoBackAfterClick(cfg.autoBackAfterClick);
+1415 | setAutoClickerSettings({
+1416 | configId: cfg.id,
+1417 | configName: cfg.name,
+1418 | stopCondition: cfg.stopCondition,
+1419 | durationSeconds: cfg.durationSeconds,
+1420 | maxCycles: cfg.maxCycles,
+1421 | antiDetection: cfg.antiDetection,
+1422 | });
+1423 | showToast(`Loaded ${cfg.name}`);
+1424 | }}
+1425 | onDeleteConfig={(id) => {
+1426 | setSavedConfigs((prev) => prev.filter((c) => c.id !== id));
+1427 | showToast('Configuration deleted');
+1428 | }}
+1429 | onClose={() => {
+1430 | setAutoClickerRunning(false);
+1431 | setIsPickingTarget(false);
+1432 | setAutoClickerOpen(false);
+1433 | }}
+1434 | />
+1435 | )}
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 8 of 28 Part 4 - Full AutoClickerOverlay Component (src/components/AutoClickerOverlay.tsx)
+Modes 2-8 | Complete file (all lines): Bubble, Panel, Picking, Pins, Delay Dialog, Size Drawer, Speed & Loop
+ 1 | import React, { useEffect, useRef, useState } from 'react';
+ 2 | import {
+ 3 | ArrowLeft,
+ 4 | ChevronDown,
+ 5 | Crosshair,
+ 6 | Maximize2,
+ 7 | Minus,
+ 8 | MousePointerClick,
+ 9 | Pause,
+ 10 | Play,
+ 11 | Plus,
+ 12 | Repeat,
+ 13 | Settings,
+ 14 | SlidersHorizontal,
+ 15 | Trash2,
+ 16 | X,
+ 17 | } from 'lucide-react';
+ 18 | import {
+ 19 | AutoClickerSettings,
+ 20 | AutoClickerStep,
+ 21 | SavedAutoClickerConfig,
+ 22 | } from '../types/browser';
+ 23 | import { AutoClickerSettingsModal, formatHms } from './AutoClickerSettingsModal';
+ 24 | 
+ 25 | interface AutoClickerOverlayProps {
+ 26 | steps: AutoClickerStep[];
+ 27 | activeStepIndex: number | null;
+ 28 | isRunning: boolean;
+ 29 | isPicking: boolean;
+ 30 | intervalMs: number;
+ 31 | autoBackAfterClick: boolean;
+ 32 | loopMode: boolean;
+ 33 | clickCount: number;
+ 34 | cyclesCompleted: number;
+ 35 | remainingSeconds: number | null;
+ 36 | settings: AutoClickerSettings;
+ 37 | savedConfigs: SavedAutoClickerConfig[];
+ 38 | ripplePoint: { xPct: number; yPct: number; key: number } | null;
+ 39 | viewportRef: React.RefObject<HTMLElement | null>;
+ 40 | onStartPicking: () => void;
+ 41 | onCancelPicking: () => void;
+ 42 | onAddClickStep: (xPct: number, yPct: number, label: string) => void;
+ 43 | onUpdateStep: (id: string, patch: Partial<AutoClickerStep>) => void;
+ 44 | onAddBackStep: () => void;
+ 45 | onRemoveStep: (id: string) => void;
+ 46 | onClearSteps: () => void;
+ 47 | onToggleRun: () => void;
+ 48 | onQuickStart: (xPct: number, yPct: number, label: string) => void;
+ 49 | onChangeInterval: (ms: number) => void;
+ 50 | onToggleAutoBack: () => void;
+ 51 | onToggleLoop: () => void;
+ 52 | onSaveSettings: (next: AutoClickerSettings) => void;
+ 53 | onSaveAsNewConfig: (name: string, next: AutoClickerSettings) => void;
+ 54 | onLoadConfig: (config: SavedAutoClickerConfig) => void;
+ 55 | onDeleteConfig: (id: string) => void;
+ 56 | onClose: () => void;
+ 57 | }
+ 58 | 
+ 59 | const PREFS_KEY = 'cubig_autoclicker_bubble_prefs_v1';
+ 60 | 
+ 61 | interface BubblePrefs {
+ 62 | x: number;
+ 63 | y: number;
+ 64 | bubbleSize: number; // 42..84 px
+ 65 | panelWidth: number; // 240..420 px
+ 66 | pinSize: number; // 26..48 px
+ 67 | minimized: boolean;
+ 68 | }
+ 69 | 
+ 70 | function loadPrefs(): BubblePrefs {
+ 71 | try {
+ 72 | const saved = localStorage.getItem(PREFS_KEY);
+ 73 | if (saved) {
+ 74 | const parsed = JSON.parse(saved);
+ 75 | return {
+ 76 | x: typeof parsed.x === 'number' ? parsed.x : Math.max(16, window.innerWidth - 90),
+ 77 | y: typeof parsed.y === 'number' ? parsed.y : 140,
+ 78 | bubbleSize: typeof parsed.bubbleSize === 'number' ? parsed.bubbleSize : 58,
+ 79 | panelWidth: typeof parsed.panelWidth === 'number' ? parsed.panelWidth : 310,
+ 80 | pinSize: typeof parsed.pinSize === 'number' ? parsed.pinSize : 32,
+ 81 | minimized: typeof parsed.minimized === 'boolean' ? parsed.minimized : true,
+ 82 | };
+ 83 | }
+ 84 | } catch {
+ 85 | // ignore
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 9 of 28 Part 4 - Full AutoClickerOverlay Component (src/components/AutoClickerOverlay.tsx) (continued)
+ 86 | }
+ 87 | return {
+ 88 | x: typeof window !== 'undefined' ? Math.max(16, window.innerWidth - 88) : 280,
+ 89 | y: 140,
+ 90 | bubbleSize: 58,
+ 91 | panelWidth: 310,
+ 92 | pinSize: 32,
+ 93 | minimized: true,
+ 94 | };
+ 95 | }
+ 96 | 
+ 97 | function formatDelay(ms: number): string {
+ 98 | if (ms >= 60000) {
+ 99 | const mins = ms / 60000;
+ 100 | return Number.isInteger(mins) ? `${mins}m` : `${mins.toFixed(1)}m`;
+ 101 | }
+ 102 | if (ms < 1000) return `${ms}ms`;
+ 103 | const sec = ms / 1000;
+ 104 | return Number.isInteger(sec) ? `${sec}s` : `${sec.toFixed(1)}s`;
+ 105 | }
+ 106 | 
+ 107 | type DelayUnit = 'ms' | 's' | 'min';
+ 108 | 
+ 109 | const UNIT_LABELS: Record<DelayUnit, string> = {
+ 110 | ms: 'Millisecond(s)',
+ 111 | s: 'Second(s)',
+ 112 | min: 'Minute(s)',
+ 113 | };
+ 114 | 
+ 115 | function detectLabelAtPoint(
+ 116 | clientX: number,
+ 117 | clientY: number,
+ 118 | hideSelector?: string
+ 119 | ): string {
+ 120 | const hiddenEls: HTMLElement[] = [];
+ 121 | if (hideSelector) {
+ 122 | document.querySelectorAll(hideSelector).forEach((node) => {
+ 123 | const el = node as HTMLElement;
+ 124 | hiddenEls.push(el);
+ 125 | el.style.pointerEvents = 'none';
+ 126 | });
+ 127 | }
+ 128 | const underlying = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
+ 129 | hiddenEls.forEach((el) => {
+ 130 | el.style.pointerEvents = '';
+ 131 | });
+ 132 | 
+ 133 | const rawText =
+ 134 | underlying?.innerText?.trim() ||
+ 135 | underlying?.getAttribute('aria-label') ||
+ 136 | underlying?.getAttribute('placeholder') ||
+ 137 | '';
+ 138 | return rawText.replace(/\s+/g, ' ').slice(0, 18) || 'Page Spot';
+ 139 | }
+ 140 | 
+ 141 | export const AutoClickerOverlay: React.FC<AutoClickerOverlayProps> = ({
+ 142 | steps,
+ 143 | activeStepIndex,
+ 144 | isRunning,
+ 145 | isPicking,
+ 146 | intervalMs,
+ 147 | autoBackAfterClick,
+ 148 | loopMode,
+ 149 | clickCount,
+ 150 | cyclesCompleted,
+ 151 | remainingSeconds,
+ 152 | settings,
+ 153 | savedConfigs,
+ 154 | ripplePoint,
+ 155 | viewportRef,
+ 156 | onStartPicking,
+ 157 | onCancelPicking,
+ 158 | onAddClickStep,
+ 159 | onUpdateStep,
+ 160 | onAddBackStep,
+ 161 | onRemoveStep,
+ 162 | onClearSteps,
+ 163 | onToggleRun,
+ 164 | onQuickStart,
+ 165 | onChangeInterval,
+ 166 | onToggleAutoBack,
+ 167 | onToggleLoop,
+ 168 | onSaveSettings,
+ 169 | onSaveAsNewConfig,
+ 170 | onLoadConfig,
+ 171 | onDeleteConfig,
+ 172 | onClose,
+ 173 | }) => {
+ 174 | const [prefs, setPrefs] = useState<BubblePrefs>(loadPrefs);
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 10 of 28 Part 4 - Full AutoClickerOverlay Component (src/components/AutoClickerOverlay.tsx) (continued)
+ 175 | const [showCustomize, setShowCustomize] = useState(false);
+ 176 | const [showSettingsModal, setShowSettingsModal] = useState(false);
+ 177 | const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
+ 178 | const [editingStepId, setEditingStepId] = useState<string | null>(null);
+ 179 | const [delayDraftValue, setDelayDraftValue] = useState('300');
+ 180 | const [delayDraftUnit, setDelayDraftUnit] = useState<DelayUnit>('ms');
+ 181 | const [unitDropdownOpen, setUnitDropdownOpen] = useState(false);
+ 182 | 
+ 183 | const dragStateRef = useRef<{
+ 184 | active: boolean;
+ 185 | startX: number;
+ 186 | startY: number;
+ 187 | origX: number;
+ 188 | origY: number;
+ 189 | moved: boolean;
+ 190 | }>({ active: false, startX: 0, startY: 0, origX: 0, origY: 0, moved: false });
+ 191 | 
+ 192 | const resizeStateRef = useRef<{
+ 193 | active: boolean;
+ 194 | startX: number;
+ 195 | origWidth: number;
+ 196 | }>({ active: false, startX: 0, origWidth: 310 });
+ 197 | 
+ 198 | const pinDragRef = useRef<{
+ 199 | stepId: string | null;
+ 200 | startX: number;
+ 201 | startY: number;
+ 202 | moved: boolean;
+ 203 | }>({ stepId: null, startX: 0, startY: 0, moved: false });
+ 204 | 
+ 205 | const tapTimerRef = useRef<number | null>(null);
+ 206 | 
+ 207 | useEffect(() => {
+ 208 | return () => {
+ 209 | if (tapTimerRef.current) {
+ 210 | window.clearTimeout(tapTimerRef.current);
+ 211 | }
+ 212 | };
+ 213 | }, []);
+ 214 | 
+ 215 | useEffect(() => {
+ 216 | try {
+ 217 | localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+ 218 | } catch {
+ 219 | // ignore
+ 220 | }
+ 221 | }, [prefs]);
+ 222 | 
+ 223 | useEffect(() => {
+ 224 | const clampToWindow = () => {
+ 225 | setPrefs((p) => {
+ 226 | const activeWidth = p.minimized ? p.bubbleSize : p.panelWidth;
+ 227 | const maxX = Math.max(8, window.innerWidth - activeWidth - 8);
+ 228 | const maxY = Math.max(8, window.innerHeight - (p.minimized ? p.bubbleSize : 280) - 8);
+ 229 | return {
+ 230 | ...p,
+ 231 | x: Math.min(Math.max(8, p.x), maxX),
+ 232 | y: Math.min(Math.max(8, p.y), maxY),
+ 233 | };
+ 234 | });
+ 235 | };
+ 236 | window.addEventListener('resize', clampToWindow);
+ 237 | return () => window.removeEventListener('resize', clampToWindow);
+ 238 | }, []);
+ 239 | 
+ 240 | const handleDragPointerDown = (e: React.PointerEvent) => {
+ 241 | if ((e.target as HTMLElement).closest('button, input')) return;
+ 242 | e.currentTarget.setPointerCapture(e.pointerId);
+ 243 | dragStateRef.current = {
+ 244 | active: true,
+ 245 | startX: e.clientX,
+ 246 | startY: e.clientY,
+ 247 | origX: prefs.x,
+ 248 | origY: prefs.y,
+ 249 | moved: false,
+ 250 | };
+ 251 | };
+ 252 | 
+ 253 | const handleBubblePointerDown = (e: React.PointerEvent) => {
+ 254 | if ((e.target as HTMLElement).closest('[data-bubble-action="true"]')) return;
+ 255 | e.currentTarget.setPointerCapture(e.pointerId);
+ 256 | dragStateRef.current = {
+ 257 | active: true,
+ 258 | startX: e.clientX,
+ 259 | startY: e.clientY,
+ 260 | origX: prefs.x,
+ 261 | origY: prefs.y,
+ 262 | moved: false,
+ 263 | };
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 11 of 28 Part 4 - Full AutoClickerOverlay Component (src/components/AutoClickerOverlay.tsx) (continued)
+ 264 | };
+ 265 | 
+ 266 | const handlePointerMove = (e: React.PointerEvent) => {
+ 267 | if (dragStateRef.current.active) {
+ 268 | const dx = e.clientX - dragStateRef.current.startX;
+ 269 | const dy = e.clientY - dragStateRef.current.startY;
+ 270 | const dragThreshold = prefs.minimized ? 12 : 6;
+ 271 | if (Math.abs(dx) > dragThreshold || Math.abs(dy) > dragThreshold) {
+ 272 | dragStateRef.current.moved = true;
+ 273 | }
+ 274 | if (!dragStateRef.current.moved) return;
+ 275 | const activeWidth = prefs.minimized ? prefs.bubbleSize : prefs.panelWidth;
+ 276 | const activeHeight = prefs.minimized ? prefs.bubbleSize : 180;
+ 277 | const maxX = Math.max(8, window.innerWidth - activeWidth - 8);
+ 278 | const maxY = Math.max(8, window.innerHeight - activeHeight - 8);
+ 279 | const nextX = Math.min(Math.max(8, dragStateRef.current.origX + dx), maxX);
+ 280 | const nextY = Math.min(Math.max(8, dragStateRef.current.origY + dy), maxY);
+ 281 | setPrefs((p) => ({ ...p, x: nextX, y: nextY }));
+ 282 | } else if (resizeStateRef.current.active) {
+ 283 | const dx = e.clientX - resizeStateRef.current.startX;
+ 284 | const nextWidth = Math.min(420, Math.max(240, resizeStateRef.current.origWidth + dx));
+ 285 | setPrefs((p) => ({ ...p, panelWidth: nextWidth }));
+ 286 | }
+ 287 | };
+ 288 | 
+ 289 | const handleBubblePointerUp = () => {
+ 290 | const wasMoved = dragStateRef.current.moved;
+ 291 | dragStateRef.current.active = false;
+ 292 | if (wasMoved) return;
+ 293 | 
+ 294 | if (tapTimerRef.current !== null) {
+ 295 | // Double tap -> open all inside Auto Clicker settings & functions
+ 296 | window.clearTimeout(tapTimerRef.current);
+ 297 | tapTimerRef.current = null;
+ 298 | setPrefs((p) => {
+ 299 | const maxX = Math.max(8, window.innerWidth - p.panelWidth - 8);
+ 300 | return {
+ 301 | ...p,
+ 302 | minimized: false,
+ 303 | x: Math.min(p.x, maxX),
+ 304 | };
+ 305 | });
+ 306 | } else {
+ 307 | // Single tap -> Start / Stop Auto Clicker
+ 308 | tapTimerRef.current = window.setTimeout(() => {
+ 309 | tapTimerRef.current = null;
+ 310 | if (steps.length > 0 || isRunning) {
+ 311 | onToggleRun();
+ 312 | } else {
+ 313 | // Auto-create Target 1 on primary page button (or center) and start immediately
+ 314 | const container = viewportRef.current;
+ 315 | let xPct = 50;
+ 316 | let yPct = 52;
+ 317 | let label = 'Page Spot';
+ 318 | if (container) {
+ 319 | const rect = container.getBoundingClientRect();
+ 320 | const btn = container.querySelector(
+ 321 | 'button[type="submit"], button:not([disabled])'
+ 322 | ) as HTMLElement | null;
+ 323 | if (btn) {
+ 324 | const btnRect = btn.getBoundingClientRect();
+ 325 | if (btnRect.width > 0 && btnRect.height > 0) {
+ 326 | xPct = Math.max(
+ 327 | 4,
+ 328 | Math.min(96, ((btnRect.left + btnRect.width / 2 - rect.left) / rect.width) * 100)
+ 329 | );
+ 330 | yPct = Math.max(
+ 331 | 4,
+ 332 | Math.min(96, ((btnRect.top + btnRect.height / 2 - rect.top) / rect.height) * 100)
+ 333 | );
+ 334 | label = btn.innerText?.trim().slice(0, 18) || 'Button';
+ 335 | }
+ 336 | }
+ 337 | }
+ 338 | onQuickStart(xPct, yPct, label);
+ 339 | }
+ 340 | }, 340);
+ 341 | }
+ 342 | };
+ 343 | 
+ 344 | const handleDragPointerUp = () => {
+ 345 | dragStateRef.current.active = false;
+ 346 | resizeStateRef.current.active = false;
+ 347 | };
+ 348 | 
+ 349 | const handleResizePointerDown = (e: React.PointerEvent) => {
+ 350 | e.stopPropagation();
+ 351 | e.currentTarget.setPointerCapture(e.pointerId);
+ 352 | resizeStateRef.current = {
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 12 of 28 Part 4 - Full AutoClickerOverlay Component (src/components/AutoClickerOverlay.tsx) (continued)
+ 353 | active: true,
+ 354 | startX: e.clientX,
+ 355 | origWidth: prefs.panelWidth,
+ 356 | };
+ 357 | };
+ 358 | 
+ 359 | // Draggable Target Pin Handlers (1, 2, 3...)
+ 360 | const handlePinPointerDown = (e: React.PointerEvent, stepId: string) => {
+ 361 | if (isRunning) return;
+ 362 | e.stopPropagation();
+ 363 | e.currentTarget.setPointerCapture(e.pointerId);
+ 364 | pinDragRef.current = {
+ 365 | stepId,
+ 366 | startX: e.clientX,
+ 367 | startY: e.clientY,
+ 368 | moved: false,
+ 369 | };
+ 370 | };
+ 371 | 
+ 372 | const handlePinPointerMove = (e: React.PointerEvent, stepId: string) => {
+ 373 | if (isRunning || pinDragRef.current.stepId !== stepId) return;
+ 374 | const container = viewportRef.current;
+ 375 | if (!container) return;
+ 376 | 
+ 377 | const dx = e.clientX - pinDragRef.current.startX;
+ 378 | const dy = e.clientY - pinDragRef.current.startY;
+ 379 | if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+ 380 | pinDragRef.current.moved = true;
+ 381 | }
+ 382 | 
+ 383 | const rect = container.getBoundingClientRect();
+ 384 | const xPct = Math.max(2, Math.min(98, ((e.clientX - rect.left) / rect.width) * 100));
+ 385 | const yPct = Math.max(2, Math.min(98, ((e.clientY - rect.top) / rect.height) * 100));
+ 386 | onUpdateStep(stepId, { xPct, yPct });
+ 387 | };
+ 388 | 
+ 389 | const openDelayDialog = (step: AutoClickerStep) => {
+ 390 | const ms = step.delayMs ?? intervalMs;
+ 391 | if (ms >= 60000 && ms % 60000 === 0) {
+ 392 | setDelayDraftUnit('min');
+ 393 | setDelayDraftValue(String(ms / 60000));
+ 394 | } else if (ms >= 1000 && ms % 1000 === 0) {
+ 395 | setDelayDraftUnit('s');
+ 396 | setDelayDraftValue(String(ms / 1000));
+ 397 | } else {
+ 398 | setDelayDraftUnit('ms');
+ 399 | setDelayDraftValue(String(ms));
+ 400 | }
+ 401 | setUnitDropdownOpen(false);
+ 402 | setSelectedStepId(step.id);
+ 403 | setEditingStepId(step.id);
+ 404 | };
+ 405 | 
+ 406 | const saveDelayDialog = (e?: React.FormEvent) => {
+ 407 | if (e) e.preventDefault();
+ 408 | if (!editingStepId) return;
+ 409 | const rawNum = parseFloat(delayDraftValue);
+ 410 | if (Number.isNaN(rawNum) || rawNum <= 0) return;
+ 411 | const multiplier =
+ 412 | delayDraftUnit === 'min' ? 60000 : delayDraftUnit === 's' ? 1000 : 1;
+ 413 | const nextMs = Math.max(50, Math.round(rawNum * multiplier));
+ 414 | onUpdateStep(editingStepId, { delayMs: nextMs });
+ 415 | setEditingStepId(null);
+ 416 | setUnitDropdownOpen(false);
+ 417 | };
+ 418 | 
+ 419 | const handlePinPointerUp = (e: React.PointerEvent, stepId: string) => {
+ 420 | if (pinDragRef.current.stepId !== stepId) return;
+ 421 | const wasMoved = pinDragRef.current.moved;
+ 422 | pinDragRef.current.stepId = null;
+ 423 | 
+ 424 | if (wasMoved) {
+ 425 | const label = detectLabelAtPoint(e.clientX, e.clientY, '.autoclicker-ui');
+ 426 | onUpdateStep(stepId, { label });
+ 427 | } else {
+ 428 | const targetStep = steps.find((s) => s.id === stepId);
+ 429 | if (targetStep) {
+ 430 | openDelayDialog(targetStep);
+ 431 | }
+ 432 | }
+ 433 | };
+ 434 | 
+ 435 | const handlePickClick = (e: React.MouseEvent<HTMLDivElement>) => {
+ 436 | const container = viewportRef.current;
+ 437 | if (!container) return;
+ 438 | const rect = container.getBoundingClientRect();
+ 439 | const xPct = Math.max(2, Math.min(98, ((e.clientX - rect.left) / rect.width) * 100));
+ 440 | const yPct = Math.max(2, Math.min(98, ((e.clientY - rect.top) / rect.height) * 100));
+ 441 | 
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 13 of 28 Part 4 - Full AutoClickerOverlay Component (src/components/AutoClickerOverlay.tsx) (continued)
+ 442 | e.currentTarget.style.pointerEvents = 'none';
+ 443 | const cleanLabel = detectLabelAtPoint(e.clientX, e.clientY, '.autoclicker-ui');
+ 444 | e.currentTarget.style.pointerEvents = 'auto';
+ 445 | 
+ 446 | onAddClickStep(xPct, yPct, cleanLabel);
+ 447 | };
+ 448 | 
+ 449 | const adjustStepDelay = (step: AutoClickerStep, deltaMs: number) => {
+ 450 | const current = step.delayMs ?? intervalMs;
+ 451 | const next = Math.max(50, current + deltaMs);
+ 452 | onUpdateStep(step.id, { delayMs: next });
+ 453 | };
+ 454 | 
+ 455 | const adjustGlobalInterval = (deltaMs: number) => {
+ 456 | const next = Math.min(10000, Math.max(50, intervalMs + deltaMs));
+ 457 | onChangeInterval(next);
+ 458 | };
+ 459 | 
+ 460 | let clickPinCounter = 0;
+ 461 | const clampedPanelX = Math.min(
+ 462 | Math.max(8, prefs.x),
+ 463 | Math.max(8, (typeof window !== 'undefined' ? window.innerWidth : 1024) - prefs.panelWidth - 8)
+ 464 | );
+ 465 | 
+ 466 | return (
+ 467 | <>
+ 468 | {/* Draggable Target Pins Overlay inside Viewport */}
+ 469 | <div className="pointer-events-none fixed inset-0 z-35">
+ 470 | {viewportRef.current &&
+ 471 | steps.map((step, idx) => {
+ 472 | if (step.type !== 'click' || step.xPct === undefined || step.yPct === undefined) {
+ 473 | return null;
+ 474 | }
+ 475 | clickPinCounter += 1;
+ 476 | const rect = viewportRef.current!.getBoundingClientRect();
+ 477 | const left = rect.left + (step.xPct / 100) * rect.width;
+ 478 | const top = rect.top + (step.yPct / 100) * rect.height;
+ 479 | const isActiveStep = activeStepIndex === idx;
+ 480 | const isSelected = selectedStepId === step.id;
+ 481 | const effectiveDelay = step.delayMs ?? intervalMs;
+ 482 | 
+ 483 | return (
+ 484 | <div
+ 485 | key={step.id}
+ 486 | style={{ left: `${left}px`, top: `${top}px` }}
+ 487 | onPointerDown={(e) => handlePinPointerDown(e, step.id)}
+ 488 | onPointerMove={(e) => handlePinPointerMove(e, step.id)}
+ 489 | onPointerUp={(e) => handlePinPointerUp(e, step.id)}
+ 490 | onPointerCancel={() => {
+ 491 | pinDragRef.current.stepId = null;
+ 492 | }}
+ 493 | title={
+ 494 | isRunning
+ 495 | ? `Target ${clickPinCounter}`
+ 496 | : `Drag to move Target ${clickPinCounter} | Tap to customize speed`
+ 497 | }
+ 498 | className={`autoclicker-ui fixed -translate-x-1/2 -translate-y-1/2 select-none touch-none ${
+ 499 | isRunning
+ 500 | ? 'pointer-events-none'
+ 501 | : 'pointer-events-auto cursor-grab active:cursor-grabbing'
+ 502 | }`}
+ 503 | >
+ 504 | <div
+ 505 | style={{
+ 506 | width: `${prefs.pinSize}px`,
+ 507 | height: `${prefs.pinSize}px`,
+ 508 | }}
+ 509 | className={`relative rounded-full border-[2.5px] flex items-center justify-center text-sm f
+ ont-bold shadow-lg transition-transform ${
+ 510 | isActiveStep
+ 511 | ? 'bg-[#2563eb]/40 border-white text-white scale-115 ring-4 ring-[#3b82f6]/40'
+ 512 | : isSelected
+ 513 | ? 'bg-[#1d4ed8]/35 border-[#60a5fa] text-[#fb923c] scale-110 ring-2 ring-blue-400/50'
+ 514 | : 'bg-[#0f172a]/55 border-[#2563eb] text-[#fb923c] hover:scale-105'
+ 515 | }`}
+ 516 | >
+ 517 | <span className="w-2 h-2 rounded-full bg-[#3b82f6]/70 absolute pointer-events-none" />
+ 518 | <span className="relative z-10 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+ 519 | {clickPinCounter}
+ 520 | </span>
+ 521 | </div>
+ 522 | 
+ 523 | {/* Tiny speed badge underneath each pin */}
+ 524 | <span className="mt-0.5 block text-center text-[9px] font-bold px-1 rounded bg-[#15141a]/85 t
+ ext-zinc-200 border border-white/10 tabular-nums pointer-events-none">
+ 525 | {formatDelay(effectiveDelay)}
+ 526 | </span>
+ 527 | </div>
+ 528 | );
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 14 of 28 Part 4 - Full AutoClickerOverlay Component (src/components/AutoClickerOverlay.tsx) (continued)
+ 529 | })}
+ 530 | 
+ 531 | {/* Animated Click Ripple */}
+ 532 | {ripplePoint && viewportRef.current && (
+ 533 | <div
+ 534 | key={ripplePoint.key}
+ 535 | style={{
+ 536 | left: `${
+ 537 | viewportRef.current.getBoundingClientRect().left +
+ 538 | (ripplePoint.xPct / 100) * viewportRef.current.getBoundingClientRect().width
+ 539 | }px`,
+ 540 | top: `${
+ 541 | viewportRef.current.getBoundingClientRect().top +
+ 542 | (ripplePoint.yPct / 100) * viewportRef.current.getBoundingClientRect().height
+ 543 | }px`,
+ 544 | }}
+ 545 | className="fixed -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+ 546 | >
+ 547 | <span className="block w-12 h-12 rounded-full border-2 border-[#a855f7] bg-[#a855f7]/25 animate-p
+ ing" />
+ 548 | </div>
+ 549 | )}
+ 550 | </div>
+ 551 | 
+ 552 | {/* Fullscreen Picking Layer */}
+ 553 | {isPicking && (
+ 554 | <div
+ 555 | onClick={handlePickClick}
+ 556 | className="fixed inset-0 z-40 cursor-crosshair bg-black/20"
+ 557 | >
+ 558 | <div className="mx-auto mt-28 max-w-sm px-4 py-2.5 rounded-full bg-[#1c1b22] border border-[#a855f7
+ ] text-white text-xs font-medium shadow-2xl flex items-center justify-between gap-3">
+ 559 | <span className="flex items-center gap-2">
+ 560 | <Crosshair className="w-4 h-4 text-[#c084fc] shrink-0" />
+ 561 | <span>Tap anywhere on the page to set click target</span>
+ 562 | </span>
+ 563 | <button
+ 564 | type="button"
+ 565 | onClick={(e) => {
+ 566 | e.stopPropagation();
+ 567 | onCancelPicking();
+ 568 | }}
+ 569 | className="px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[11px]"
+ 570 | >
+ 571 | Cancel
+ 572 | </button>
+ 573 | </div>
+ 574 | </div>
+ 575 | )}
+ 576 | 
+ 577 | {/* FACEBOOK MESSENGER-STYLE FLOATING BUBBLE (Minimized Mode) */}
+ 578 | {!isPicking && prefs.minimized && (
+ 579 | <div
+ 580 | style={{
+ 581 | left: `${prefs.x}px`,
+ 582 | top: `${prefs.y}px`,
+ 583 | width: `${prefs.bubbleSize}px`,
+ 584 | height: `${prefs.bubbleSize}px`,
+ 585 | }}
+ 586 | onPointerDown={handleBubblePointerDown}
+ 587 | onPointerMove={handlePointerMove}
+ 588 | onPointerUp={handleBubblePointerUp}
+ 589 | onPointerCancel={handleDragPointerUp}
+ 590 | className="autoclicker-ui fixed z-45 touch-none select-none cursor-grab active:cursor-grabbing grou
+ p"
+ 591 | title="Tap once: Start / Stop | Double tap: Open functions | Drag: Move"
+ 592 | aria-label={
+ 593 | isRunning
+ 594 | ? 'Auto Clicker running - tap once to stop, double tap to open settings'
+ 595 | : 'Auto Clicker paused - tap once to start, double tap to open functions'
+ 596 | }
+ 597 | >
+ 598 | {isRunning && (
+ 599 | <span className="absolute inset-0 rounded-full bg-[#9333ea]/40 animate-ping pointer-events-none" 
+ />
+ 600 | )}
+ 601 | 
+ 602 | {/* Round Circle with Start / Stop inside */}
+ 603 | <div
+ 604 | className={`relative w-full h-full rounded-full flex flex-col items-center justify-center shadow-
+ [0_8px_24px_rgba(0,0,0,0.45)] border-2 transition-transform active:scale-95 ${
+ 605 | isRunning
+ 606 | ? 'bg-gradient-to-br from-[#9333ea] to-[#2563eb] border-white'
+ 607 | : 'bg-gradient-to-br from-[#2b2a33] to-[#15141a] border-[#a855f7]'
+ 608 | }`}
+ 609 | >
+ 610 | {isRunning ? (
+ 611 | <>
+ 612 | <Pause
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 15 of 28 Part 4 - Full AutoClickerOverlay Component (src/components/AutoClickerOverlay.tsx) (continued)
+ 613 | style={{
+ 614 | width: `${Math.round(prefs.bubbleSize * 0.34)}px`,
+ 615 | height: `${Math.round(prefs.bubbleSize * 0.34)}px`,
+ 616 | }}
+ 617 | className="text-white fill-white"
+ 618 | />
+ 619 | <span className="text-[8px] font-bold tracking-wider text-white/95 leading-none mt-0.5">
+ 620 | STOP
+ 621 | </span>
+ 622 | </>
+ 623 | ) : (
+ 624 | <>
+ 625 | <Play
+ 626 | style={{
+ 627 | width: `${Math.round(prefs.bubbleSize * 0.34)}px`,
+ 628 | height: `${Math.round(prefs.bubbleSize * 0.34)}px`,
+ 629 | }}
+ 630 | className="text-white fill-white ml-0.5"
+ 631 | />
+ 632 | <span className="text-[8px] font-bold tracking-wider text-zinc-200 leading-none mt-0.5">
+ 633 | START
+ 634 | </span>
+ 635 | </>
+ 636 | )}
+ 637 | </div>
+ 638 | 
+ 639 | <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-[#e11d48] border-2 
+ border-[#15141a] text-white text-[10px] font-bold flex items-center justify-center tabular-nums pointer-event
+ s-none">
+ 640 | {isRunning ? clickCount : steps.length}
+ 641 | </span>
+ 642 | </div>
+ 643 | )}
+ 644 | 
+ 645 | {/* EXPANDED RESIZABLE & DRAGGABLE CONTROL PANEL */}
+ 646 | {!isPicking && !prefs.minimized && (
+ 647 | <div
+ 648 | style={{
+ 649 | left: `${clampedPanelX}px`,
+ 650 | top: `${prefs.y}px`,
+ 651 | width: `${prefs.panelWidth}px`,
+ 652 | }}
+ 653 | onPointerMove={handlePointerMove}
+ 654 | onPointerUp={handleDragPointerUp}
+ 655 | onPointerCancel={handleDragPointerUp}
+ 656 | className="autoclicker-ui fixed z-45 bg-[#1c1b22]/95 backdrop-blur-md border border-white/15 rounde
+ d-2xl shadow-2xl text-zinc-100 overflow-hidden"
+ 657 | >
+ 658 | {/* Draggable Header Bar */}
+ 659 | <div
+ 660 | onPointerDown={handleDragPointerDown}
+ 661 | className="flex items-center justify-between px-3 py-2.5 bg-[#23222b] border-b border-white/10 cu
+ rsor-grab active:cursor-grabbing touch-none select-none"
+ 662 | >
+ 663 | <div className="flex items-center gap-2 min-w-0">
+ 664 | <div className="w-6 h-6 rounded-full bg-gradient-to-br from-[#9333ea] to-[#2563eb] flex items-c
+ enter justify-center shrink-0">
+ 665 | <MousePointerClick className="w-3.5 h-3.5 text-white" />
+ 666 | </div>
+ 667 | <span className="text-xs font-semibold text-white truncate">Auto Clicker</span>
+ 668 | <span className="text-[11px] text-zinc-400 tabular-nums shrink-0">
+ 669 | {isRunning ? `| ${clickCount}` : ''}
+ 670 | </span>
+ 671 | </div>
+ 672 | 
+ 673 | <div className="flex items-center gap-0.5 shrink-0">
+ 674 | <button
+ 675 | type="button"
+ 676 | onClick={() => setShowSettingsModal(true)}
+ 677 | className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-300 hover:text-whi
+ te hover:bg-white/10 transition-colors"
+ 678 | aria-label="Auto clicker settings"
+ 679 | title="Settings (Stop condition, Cycles, Config)"
+ 680 | >
+ 681 | <Settings className="w-3.5 h-3.5" />
+ 682 | </button>
+ 683 | <button
+ 684 | type="button"
+ 685 | onClick={() => setShowCustomize((s) => !s)}
+ 686 | className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
+ 687 | showCustomize
+ 688 | ? 'bg-[#9333ea]/30 text-[#d8b4fe]'
+ 689 | : 'text-zinc-400 hover:text-white hover:bg-white/10'
+ 690 | }`}
+ 691 | aria-label="Customize bubble, pin and panel size"
+ 692 | title="Customize Size"
+ 693 | >
+ 694 | <SlidersHorizontal className="w-3.5 h-3.5" />
+ 695 | </button>
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 16 of 28 Part 4 - Full AutoClickerOverlay Component (src/components/AutoClickerOverlay.tsx) (continued)
+ 696 | <button
+ 697 | type="button"
+ 698 | onClick={() => setPrefs((p) => ({ ...p, minimized: true }))}
+ 699 | className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-whi
+ te hover:bg-white/10"
+ 700 | aria-label="Minimize to bubble"
+ 701 | title="Minimize to Bubble"
+ 702 | >
+ 703 | <Minus className="w-4 h-4" />
+ 704 | </button>
+ 705 | <button
+ 706 | type="button"
+ 707 | onClick={onClose}
+ 708 | className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-whi
+ te hover:bg-white/10"
+ 709 | aria-label="Close auto clicker"
+ 710 | title="Close"
+ 711 | >
+ 712 | <X className="w-4 h-4" />
+ 713 | </button>
+ 714 | </div>
+ 715 | </div>
+ 716 | 
+ 717 | <div className="p-3 space-y-2.5">
+ 718 | {/* Bubble, Pin & Panel Size Customizer Drawer */}
+ 719 | {showCustomize && (
+ 720 | <div className="p-2.5 rounded-xl bg-[#23222b] border border-[#a855f7]/35 space-y-2">
+ 721 | <div>
+ 722 | <div className="flex items-center justify-between text-[11px] text-zinc-300 mb-1">
+ 723 | <span>Bubble Size</span>
+ 724 | <span className="tabular-nums text-[#c084fc] font-medium">
+ 725 | {prefs.bubbleSize}px
+ 726 | </span>
+ 727 | </div>
+ 728 | <input
+ 729 | type="range"
+ 730 | min={42}
+ 731 | max={84}
+ 732 | step={2}
+ 733 | value={prefs.bubbleSize}
+ 734 | onChange={(e) =>
+ 735 | setPrefs((p) => ({ ...p, bubbleSize: Number(e.target.value) }))
+ 736 | }
+ 737 | className="w-full accent-[#9333ea] h-1.5"
+ 738 | aria-label="Bubble size"
+ 739 | />
+ 740 | </div>
+ 741 | 
+ 742 | <div>
+ 743 | <div className="flex items-center justify-between text-[11px] text-zinc-300 mb-1">
+ 744 | <span>Target Pin Size (1, 2...)</span>
+ 745 | <span className="tabular-nums text-[#c084fc] font-medium">
+ 746 | {prefs.pinSize}px
+ 747 | </span>
+ 748 | </div>
+ 749 | <input
+ 750 | type="range"
+ 751 | min={24}
+ 752 | max={48}
+ 753 | step={2}
+ 754 | value={prefs.pinSize}
+ 755 | onChange={(e) =>
+ 756 | setPrefs((p) => ({ ...p, pinSize: Number(e.target.value) }))
+ 757 | }
+ 758 | className="w-full accent-[#9333ea] h-1.5"
+ 759 | aria-label="Target pin size"
+ 760 | />
+ 761 | </div>
+ 762 | 
+ 763 | <div>
+ 764 | <div className="flex items-center justify-between text-[11px] text-zinc-300 mb-1">
+ 765 | <span>Panel Width</span>
+ 766 | <span className="tabular-nums text-[#c084fc] font-medium">
+ 767 | {prefs.panelWidth}px
+ 768 | </span>
+ 769 | </div>
+ 770 | <input
+ 771 | type="range"
+ 772 | min={240}
+ 773 | max={420}
+ 774 | step={10}
+ 775 | value={prefs.panelWidth}
+ 776 | onChange={(e) =>
+ 777 | setPrefs((p) => ({ ...p, panelWidth: Number(e.target.value) }))
+ 778 | }
+ 779 | className="w-full accent-[#9333ea] h-1.5"
+ 780 | aria-label="Panel width"
+ 781 | />
+ 782 | </div>
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 17 of 28 Part 4 - Full AutoClickerOverlay Component (src/components/AutoClickerOverlay.tsx) (continued)
+ 783 | 
+ 784 | <div className="flex items-center justify-between gap-1.5 pt-0.5">
+ 785 | {[
+ 786 | { label: 'Small', bubble: 46, panel: 260, pin: 26 },
+ 787 | { label: 'Medium', bubble: 58, panel: 310, pin: 32 },
+ 788 | { label: 'Large', bubble: 74, panel: 370, pin: 40 },
+ 789 | ].map((preset) => (
+ 790 | <button
+ 791 | key={preset.label}
+ 792 | type="button"
+ 793 | onClick={() =>
+ 794 | setPrefs((p) => ({
+ 795 | ...p,
+ 796 | bubbleSize: preset.bubble,
+ 797 | panelWidth: preset.panel,
+ 798 | pinSize: preset.pin,
+ 799 | }))
+ 800 | }
+ 801 | className="flex-1 py-1 rounded-md bg-[#2b2a33] hover:bg-[#383742] text-[11px] font-medi
+ um text-zinc-200 transition-colors"
+ 802 | >
+ 803 | {preset.label}
+ 804 | </button>
+ 805 | ))}
+ 806 | </div>
+ 807 | </div>
+ 808 | )}
+ 809 | 
+ 810 | {/* Primary Controls: Start/Stop, + Target, + Back */}
+ 811 | <div className="grid grid-cols-3 gap-1.5">
+ 812 | <button
+ 813 | type="button"
+ 814 | onClick={onToggleRun}
+ 815 | disabled={steps.length === 0}
+ 816 | className={`h-9 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 tra
+ nsition-colors disabled:opacity-40 ${
+ 817 | isRunning
+ 818 | ? 'bg-rose-600 hover:bg-rose-700 text-white'
+ 819 | : 'bg-[#9333ea] hover:bg-[#7e22ce] text-white'
+ 820 | }`}
+ 821 | >
+ 822 | {isRunning ? (
+ 823 | <>
+ 824 | <Pause className="w-3.5 h-3.5" />
+ 825 | <span>Stop</span>
+ 826 | </>
+ 827 | ) : (
+ 828 | <>
+ 829 | <Play className="w-3.5 h-3.5" />
+ 830 | <span>Start</span>
+ 831 | </>
+ 832 | )}
+ 833 | </button>
+ 834 | 
+ 835 | <button
+ 836 | type="button"
+ 837 | onClick={onStartPicking}
+ 838 | disabled={isRunning}
+ 839 | className="h-9 rounded-lg bg-[#2b2a33] hover:bg-[#383742] disabled:opacity-40 text-zinc-100 t
+ ext-xs font-medium flex items-center justify-center gap-1 transition-colors"
+ 840 | >
+ 841 | <Crosshair className="w-3.5 h-3.5 text-[#c084fc]" />
+ 842 | <span>+ Target</span>
+ 843 | </button>
+ 844 | 
+ 845 | <button
+ 846 | type="button"
+ 847 | onClick={onAddBackStep}
+ 848 | disabled={isRunning}
+ 849 | className="h-9 rounded-lg bg-[#2b2a33] hover:bg-[#383742] disabled:opacity-40 text-zinc-100 t
+ ext-xs font-medium flex items-center justify-center gap-1 transition-colors"
+ 850 | >
+ 851 | <ArrowLeft className="w-3.5 h-3.5 text-sky-400" />
+ 852 | <span>+ Back</span>
+ 853 | </button>
+ 854 | </div>
+ 855 | 
+ 856 | {/* Global Speed Stepper + Slider + Loop */}
+ 857 | <div className="p-2.5 rounded-xl bg-[#23222b] border border-white/5 space-y-2">
+ 858 | <div className="flex items-center justify-between gap-2 text-xs">
+ 859 | <div className="flex items-center gap-1.5">
+ 860 | <span className="text-[11px] text-zinc-400">Default Speed:</span>
+ 861 | <button
+ 862 | type="button"
+ 863 | onClick={() => adjustGlobalInterval(-200)}
+ 864 | className="w-6 h-6 rounded bg-[#2b2a33] hover:bg-[#383742] flex items-center justify-cent
+ er text-zinc-200"
+ 865 | aria-label="Faster speed"
+ 866 | title="Faster (-0.2s)"
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 18 of 28 Part 4 - Full AutoClickerOverlay Component (src/components/AutoClickerOverlay.tsx) (continued)
+ 867 | >
+ 868 | <Minus className="w-3 h-3" />
+ 869 | </button>
+ 870 | <span className="text-[11px] font-semibold text-[#c084fc] tabular-nums min-w-[38px] text-ce
+ nter">
+ 871 | {formatDelay(intervalMs)}
+ 872 | </span>
+ 873 | <button
+ 874 | type="button"
+ 875 | onClick={() => adjustGlobalInterval(200)}
+ 876 | className="w-6 h-6 rounded bg-[#2b2a33] hover:bg-[#383742] flex items-center justify-cent
+ er text-zinc-200"
+ 877 | aria-label="Slower speed"
+ 878 | title="Slower (+0.2s)"
+ 879 | >
+ 880 | <Plus className="w-3 h-3" />
+ 881 | </button>
+ 882 | </div>
+ 883 | 
+ 884 | <button
+ 885 | type="button"
+ 886 | onClick={onToggleLoop}
+ 887 | className={`px-2 py-1 rounded flex items-center gap-1 text-[11px] font-medium transition-co
+ lors ${
+ 888 | loopMode
+ 889 | ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+ 890 | : 'bg-[#2b2a33] text-zinc-400'
+ 891 | }`}
+ 892 | >
+ 893 | <Repeat className="w-3 h-3" />
+ 894 | <span>Loop</span>
+ 895 | </button>
+ 896 | </div>
+ 897 | 
+ 898 | <input
+ 899 | type="range"
+ 900 | min={100}
+ 901 | max={8000}
+ 902 | step={100}
+ 903 | value={intervalMs}
+ 904 | onChange={(e) => onChangeInterval(Number(e.target.value))}
+ 905 | className="w-full accent-[#9333ea] h-1.5"
+ 906 | aria-label="Default click interval speed"
+ 907 | />
+ 908 | 
+ 909 | <div className="flex items-center gap-1">
+ 910 | {[300, 1000, 2000, 3000, 5000].map((ms) => (
+ 911 | <button
+ 912 | key={ms}
+ 913 | type="button"
+ 914 | onClick={() => onChangeInterval(ms)}
+ 915 | className={`flex-1 py-1 rounded text-[10px] font-medium tabular-nums transition-colors ${
+ 916 | intervalMs === ms
+ 917 | ? 'bg-[#9333ea] text-white'
+ 918 | : 'bg-[#2b2a33] text-zinc-300 hover:bg-[#383742]'
+ 919 | }`}
+ 920 | >
+ 921 | {formatDelay(ms)}
+ 922 | </button>
+ 923 | ))}
+ 924 | </div>
+ 925 | </div>
+ 926 | 
+ 927 | {/* Auto Back Toggle */}
+ 928 | <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#23222b] borde
+ r border-white/5 cursor-pointer">
+ 929 | <span className="text-xs text-zinc-200 font-medium">
+ 930 | Auto Back after click
+ 931 | </span>
+ 932 | <input
+ 933 | type="checkbox"
+ 934 | checked={autoBackAfterClick}
+ 935 | onChange={onToggleAutoBack}
+ 936 | className="accent-[#9333ea] w-4 h-4"
+ 937 | />
+ 938 | </label>
+ 939 | 
+ 940 | {/* Stop Condition & Config Bar (opens Settings Modal) */}
+ 941 | <button
+ 942 | type="button"
+ 943 | onClick={() => setShowSettingsModal(true)}
+ 944 | className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#23222b] hov
+ er:bg-[#2b2a33] border border-white/5 text-xs transition-colors"
+ 945 | >
+ 946 | <span className="inline-flex items-center gap-1.5 text-zinc-300 font-medium truncate">
+ 947 | <Settings className="w-3.5 h-3.5 text-[#29b6f6] shrink-0" />
+ 948 | <span className="truncate">{settings.configName}</span>
+ 949 | </span>
+ 950 | <span className="text-[11px] font-semibold text-[#f43f5e] tabular-nums shrink-0">
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 19 of 28 Part 4 - Full AutoClickerOverlay Component (src/components/AutoClickerOverlay.tsx) (continued)
+ 951 | {settings.stopCondition === 'cycles'
+ 952 | ? isRunning
+ 953 | ? `${cyclesCompleted}/${settings.maxCycles} cycles`
+ 954 | : `${settings.maxCycles} cycles`
+ 955 | : settings.stopCondition === 'time'
+ 956 | ? isRunning && remainingSeconds !== null
+ 957 | ? formatHms(remainingSeconds)
+ 958 | : formatHms(settings.durationSeconds)
+ 959 | : 'Run indefinitely'}
+ 960 | </span>
+ 961 | </button>
+ 962 | 
+ 963 | {/* Step List with Per-Target Speed (- / +) */}
+ 964 | <div className="space-y-1.5 max-h-44 overflow-y-auto">
+ 965 | <div className="flex items-center justify-between text-[11px] text-zinc-400">
+ 966 | <span>Steps ({steps.length}) | Drag pins 1, 2 to move</span>
+ 967 | {steps.length > 0 && !isRunning && (
+ 968 | <button
+ 969 | type="button"
+ 970 | onClick={onClearSteps}
+ 971 | className="text-rose-400 hover:text-rose-300"
+ 972 | >
+ 973 | Clear
+ 974 | </button>
+ 975 | )}
+ 976 | </div>
+ 977 | 
+ 978 | {steps.length === 0 ? (
+ 979 | <p className="text-[11px] text-zinc-400 bg-[#23222b] rounded-lg px-2.5 py-2 text-center">
+ 980 | Tap <strong>+ Target</strong> to add pins 1, 2... then drag them anywhere.
+ 981 | </p>
+ 982 | ) : (
+ 983 | steps.map((step, index) => {
+ 984 | const active = activeStepIndex === index;
+ 985 | const isSelected = selectedStepId === step.id;
+ 986 | const stepDelay = step.delayMs ?? intervalMs;
+ 987 | 
+ 988 | return (
+ 989 | <div
+ 990 | key={step.id}
+ 991 | onClick={() => setSelectedStepId(step.id)}
+ 992 | className={`p-2 rounded-lg text-xs border transition-colors ${
+ 993 | active
+ 994 | ? 'bg-[#9333ea]/25 border-[#a855f7] text-white'
+ 995 | : isSelected
+ 996 | ? 'bg-[#2b2a33] border-[#e11d48]/70 text-white'
+ 997 | : 'bg-[#23222b] border-white/5 text-zinc-300'
+ 998 | }`}
+ 999 | >
+1000 | <div className="flex items-center justify-between gap-2">
+1001 | <div className="flex items-center gap-2 min-w-0">
+1002 | <span className="w-4 h-4 rounded-full bg-white/10 text-[10px] font-bold flex items-
+ center justify-center shrink-0 tabular-nums">
+1003 | {index + 1}
+1004 | </span>
+1005 | {step.type === 'back' ? (
+1006 | <span className="inline-flex items-center gap-1 text-sky-300 font-medium truncate
+ ">
+1007 | <ArrowLeft className="w-3 h-3 shrink-0" />
+1008 | <span>Auto Back</span>
+1009 | </span>
+1010 | ) : (
+1011 | <span className="truncate">{step.label}</span>
+1012 | )}
+1013 | </div>
+1014 | 
+1015 | <div className="flex items-center gap-1 shrink-0">
+1016 | <button
+1017 | type="button"
+1018 | onClick={(e) => {
+1019 | e.stopPropagation();
+1020 | adjustStepDelay(step, -200);
+1021 | }}
+1022 | className="w-5 h-5 rounded bg-white/10 hover:bg-white/20 flex items-center justif
+ y-center text-zinc-200"
+1023 | aria-label="Decrease delay"
+1024 | title="Faster (-0.2s)"
+1025 | >
+1026 | <Minus className="w-2.5 h-2.5" />
+1027 | </button>
+1028 | <button
+1029 | type="button"
+1030 | onClick={(e) => {
+1031 | e.stopPropagation();
+1032 | openDelayDialog(step);
+1033 | }}
+1034 | title="Tap to set exact Milliseconds / Seconds / Minutes"
+1035 | className="px-2 py-0.5 rounded bg-white/10 hover:bg-[#9333ea]/40 text-[11px] font
+ -semibold text-[#c084fc] tabular-nums min-w-[44px] text-center transition-colors"
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 20 of 28 Part 4 - Full AutoClickerOverlay Component (src/components/AutoClickerOverlay.tsx) (continued)
+1036 | >
+1037 | {formatDelay(stepDelay)}
+1038 | </button>
+1039 | <button
+1040 | type="button"
+1041 | onClick={(e) => {
+1042 | e.stopPropagation();
+1043 | adjustStepDelay(step, 200);
+1044 | }}
+1045 | className="w-5 h-5 rounded bg-white/10 hover:bg-white/20 flex items-center justif
+ y-center text-zinc-200"
+1046 | aria-label="Increase delay"
+1047 | title="Slower (+0.2s)"
+1048 | >
+1049 | <Plus className="w-2.5 h-2.5" />
+1050 | </button>
+1051 | 
+1052 | {!isRunning && (
+1053 | <button
+1054 | type="button"
+1055 | onClick={(e) => {
+1056 | e.stopPropagation();
+1057 | onRemoveStep(step.id);
+1058 | }}
+1059 | className="ml-1 text-zinc-500 hover:text-rose-400 shrink-0"
+1060 | aria-label="Remove step"
+1061 | >
+1062 | <Trash2 className="w-3.5 h-3.5" />
+1063 | </button>
+1064 | )}
+1065 | </div>
+1066 | </div>
+1067 | </div>
+1068 | );
+1069 | })
+1070 | )}
+1071 | </div>
+1072 | 
+1073 | {/* Bottom Footer: Minimize to Bubble & Drag-Resize Corner Handle */}
+1074 | <div className="flex items-center justify-between pt-1 border-t border-white/10">
+1075 | <button
+1076 | type="button"
+1077 | onClick={() => setPrefs((p) => ({ ...p, minimized: true }))}
+1078 | className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#c084fc] hover:text
+ -white transition-colors"
+1079 | >
+1080 | <Maximize2 className="w-3 h-3" />
+1081 | <span>Minimize to Bubble</span>
+1082 | </button>
+1083 | 
+1084 | <div
+1085 | onPointerDown={handleResizePointerDown}
+1086 | title="Drag left/right to resize panel"
+1087 | className="w-6 h-5 flex items-end justify-end cursor-ew-resize text-zinc-400 hover:text-white
+ touch-none select-none"
+1088 | >
+1089 | <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+1090 | <path
+1091 | d="M14 4L4 14M14 9L9 14"
+1092 | stroke="currentColor"
+1093 | strokeWidth="1.6"
+1094 | strokeLinecap="round"
+1095 | />
+1096 | </svg>
+1097 | </div>
+1098 | </div>
+1099 | </div>
+1100 | </div>
+1101 | )}
+1102 | 
+1103 | {/* PER-TARGET DELAY CONFIGURATION DIALOG (matches Android Auto Clicker screenshot) */}
+1104 | {editingStepId && (
+1105 | <div
+1106 | className="autoclicker-ui fixed inset-0 z-55 bg-black/55 backdrop-blur-[1px] flex items-center just
+ ify-center p-4"
+1107 | onClick={() => {
+1108 | setEditingStepId(null);
+1109 | setUnitDropdownOpen(false);
+1110 | }}
+1111 | >
+1112 | {(() => {
+1113 | const editingIndex = steps.findIndex((s) => s.id === editingStepId);
+1114 | const editingStep = steps[editingIndex];
+1115 | if (!editingStep) return null;
+1116 | 
+1117 | return (
+1118 | <form
+1119 | onSubmit={saveDelayDialog}
+1120 | onClick={(e) => e.stopPropagation()}
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 21 of 28 Part 4 - Full AutoClickerOverlay Component (src/components/AutoClickerOverlay.tsx) (continued)
+1121 | className="w-full max-w-[340px] bg-[#3b3a3f] text-zinc-100 rounded-md shadow-2xl border borde
+ r-white/10 p-5"
+1122 | >
+1123 | {/* Numbered Badge Header */}
+1124 | <div className="flex items-center gap-3 mb-3">
+1125 | <span className="w-7 h-7 rounded-full bg-[#e0f2fe] text-[#ea580c] text-sm font-bold flex it
+ ems-center justify-center shrink-0 tabular-nums">
+1126 | {editingIndex + 1}
+1127 | </span>
+1128 | <span className="text-xs text-zinc-300 truncate">
+1129 | {editingStep.type === 'back' ? 'Auto Back' : editingStep.label}
+1130 | </span>
+1131 | </div>
+1132 | 
+1133 | <p className="text-xs sm:text-[13px] text-zinc-200 mb-5">
+1134 | The delay time before performing the next action
+1135 | </p>
+1136 | 
+1137 | {/* Number Input + Unit Dropdown (Millisecond(s) / Second(s) / Minute(s)) */}
+1138 | <div className="flex items-end justify-center gap-4 mb-7 relative">
+1139 | <input
+1140 | type="number"
+1141 | min={1}
+1142 | step="any"
+1143 | value={delayDraftValue}
+1144 | onChange={(e) => setDelayDraftValue(e.target.value)}
+1145 | autoFocus
+1146 | className="w-24 bg-transparent border-b-2 border-zinc-400 focus:border-[#f43f5e] text-cen
+ ter text-base font-medium text-white py-1 focus:outline-none tabular-nums"
+1147 | aria-label="Delay duration value"
+1148 | />
+1149 | 
+1150 | <div className="relative">
+1151 | <button
+1152 | type="button"
+1153 | onClick={() => setUnitDropdownOpen((o) => !o)}
+1154 | className="flex items-center gap-3 text-sm font-medium text-white py-1.5 px-1 hover:tex
+ t-zinc-200 transition-colors"
+1155 | >
+1156 | <span>{UNIT_LABELS[delayDraftUnit]}</span>
+1157 | <ChevronDown className="w-4 h-4 text-zinc-300" />
+1158 | </button>
+1159 | 
+1160 | {unitDropdownOpen && (
+1161 | <div className="absolute left-0 top-0 -mt-1 w-40 bg-[#48474d] rounded shadow-2xl border
+ border-white/10 py-1 z-20">
+1162 | {(['ms', 's', 'min'] as DelayUnit[]).map((unitKey) => (
+1163 | <button
+1164 | key={unitKey}
+1165 | type="button"
+1166 | onClick={() => {
+1167 | setDelayDraftUnit(unitKey);
+1168 | setUnitDropdownOpen(false);
+1169 | }}
+1170 | className={`w-full px-4 py-2.5 text-left text-sm transition-colors ${
+1171 | delayDraftUnit === unitKey
+1172 | ? 'bg-white/10 text-white font-semibold'
+1173 | : 'text-zinc-200 hover:bg-white/5'
+1174 | }`}
+1175 | >
+1176 | {UNIT_LABELS[unitKey]}
+1177 | </button>
+1178 | ))}
+1179 | </div>
+1180 | )}
+1181 | </div>
+1182 | </div>
+1183 | 
+1184 | {/* CANCEL / OK Actions */}
+1185 | <div className="flex items-center justify-end gap-6 pt-1">
+1186 | <button
+1187 | type="button"
+1188 | onClick={() => {
+1189 | setEditingStepId(null);
+1190 | setUnitDropdownOpen(false);
+1191 | }}
+1192 | className="text-xs font-bold tracking-wider text-[#f43f5e] hover:text-rose-300 px-2 py-1 
+ transition-colors"
+1193 | >
+1194 | CANCEL
+1195 | </button>
+1196 | <button
+1197 | type="submit"
+1198 | className="text-xs font-bold tracking-wider text-[#f43f5e] hover:text-rose-300 px-2 py-1 
+ transition-colors"
+1199 | >
+1200 | OK
+1201 | </button>
+1202 | </div>
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 22 of 28 Part 4 - Full AutoClickerOverlay Component (src/components/AutoClickerOverlay.tsx) (continued)
+1203 | </form>
+1204 | );
+1205 | })()}
+1206 | </div>
+1207 | )}
+1208 | {/* SETTINGS MODAL (Config 0 / Stop After / Anti-detection) */}
+1209 | {showSettingsModal && (
+1210 | <AutoClickerSettingsModal
+1211 | settings={settings}
+1212 | savedConfigs={savedConfigs}
+1213 | onSaveSettings={onSaveSettings}
+1214 | onSaveAsNewConfig={onSaveAsNewConfig}
+1215 | onLoadConfig={onLoadConfig}
+1216 | onDeleteConfig={onDeleteConfig}
+1217 | onClose={() => setShowSettingsModal(false)}
+1218 | />
+1219 | )}
+1220 | </>
+1221 | );
+1222 | };
+1223 | 
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 23 of 28 Part 5 - Full AutoClickerSettingsModal Component (src/components/AutoClickerSettingsModal.tsx)
+Mode 10 | Complete file (all lines): Rename, Load/Save New/Delete Config, Stop After & Anti-detection
+ 1 | import React, { useState } from 'react';
+ 2 | import { Check, FolderOpen, Pencil, Plus, Trash2, X } from 'lucide-react';
+ 3 | import {
+ 4 | AutoClickerSettings,
+ 5 | SavedAutoClickerConfig,
+ 6 | StopCondition,
+ 7 | } from '../types/browser';
+ 8 | 
+ 9 | interface AutoClickerSettingsModalProps {
+ 10 | settings: AutoClickerSettings;
+ 11 | savedConfigs: SavedAutoClickerConfig[];
+ 12 | onSaveSettings: (next: AutoClickerSettings) => void;
+ 13 | onSaveAsNewConfig: (name: string, next: AutoClickerSettings) => void;
+ 14 | onLoadConfig: (config: SavedAutoClickerConfig) => void;
+ 15 | onDeleteConfig: (id: string) => void;
+ 16 | onClose: () => void;
+ 17 | }
+ 18 | 
+ 19 | export function formatHms(totalSeconds: number): string {
+ 20 | const clamped = Math.max(1, Math.floor(totalSeconds));
+ 21 | const h = Math.floor(clamped / 3600);
+ 22 | const m = Math.floor((clamped % 3600) / 60);
+ 23 | const s = clamped % 60;
+ 24 | return [h, m, s].map((v) => String(v).padStart(2, '0')).join(':');
+ 25 | }
+ 26 | 
+ 27 | export const AutoClickerSettingsModal: React.FC<AutoClickerSettingsModalProps> = ({
+ 28 | settings,
+ 29 | savedConfigs,
+ 30 | onSaveSettings,
+ 31 | onSaveAsNewConfig,
+ 32 | onLoadConfig,
+ 33 | onDeleteConfig,
+ 34 | onClose,
+ 35 | }) => {
+ 36 | const [configName, setConfigName] = useState(settings.configName);
+ 37 | const [editingName, setEditingName] = useState(false);
+ 38 | const [stopCondition, setStopCondition] = useState<StopCondition>(settings.stopCondition);
+ 39 | const [durationSeconds, setDurationSeconds] = useState(settings.durationSeconds);
+ 40 | const [editingTime, setEditingTime] = useState(false);
+ 41 | const [hoursDraft, setHoursDraft] = useState(String(Math.floor(settings.durationSeconds / 3600)));
+ 42 | const [minsDraft, setMinsDraft] = useState(
+ 43 | String(Math.floor((settings.durationSeconds % 3600) / 60))
+ 44 | );
+ 45 | const [secsDraft, setSecsDraft] = useState(String(settings.durationSeconds % 60));
+ 46 | const [cyclesDraft, setCyclesDraft] = useState(String(settings.maxCycles));
+ 47 | const [antiDetection, setAntiDetection] = useState(settings.antiDetection);
+ 48 | const [showLoadList, setShowLoadList] = useState(false);
+ 49 | 
+ 50 | const commitTimeDraft = (hStr: string, mStr: string, sStr: string) => {
+ 51 | const h = Math.max(0, Math.min(23, parseInt(hStr || '0', 10) || 0));
+ 52 | const m = Math.max(0, Math.min(59, parseInt(mStr || '0', 10) || 0));
+ 53 | const s = Math.max(0, Math.min(59, parseInt(sStr || '0', 10) || 0));
+ 54 | const total = Math.max(1, h * 3600 + m * 60 + s);
+ 55 | setDurationSeconds(total);
+ 56 | return total;
+ 57 | };
+ 58 | 
+ 59 | const buildNextSettings = (): AutoClickerSettings => {
+ 60 | const totalSec = editingTime
+ 61 | ? commitTimeDraft(hoursDraft, minsDraft, secsDraft)
+ 62 | : durationSeconds;
+ 63 | const parsedCycles = Math.max(1, parseInt(cyclesDraft || '10', 10) || 10);
+ 64 | return {
+ 65 | configId: settings.configId,
+ 66 | configName: configName.trim() || 'Config 0',
+ 67 | stopCondition,
+ 68 | durationSeconds: totalSec,
+ 69 | maxCycles: parsedCycles,
+ 70 | antiDetection,
+ 71 | };
+ 72 | };
+ 73 | 
+ 74 | const handleSave = (e: React.FormEvent) => {
+ 75 | e.preventDefault();
+ 76 | onSaveSettings(buildNextSettings());
+ 77 | onClose();
+ 78 | };
+ 79 | 
+ 80 | return (
+ 81 | <div
+ 82 | className="autoclicker-ui fixed inset-0 z-55 bg-black/60 backdrop-blur-[1px] flex items-center justify-
+ center p-4"
+ 83 | onClick={onClose}
+ 84 | >
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 24 of 28 Part 5 - Full AutoClickerSettingsModal Component (src/components/AutoClickerSettingsModal.tsx) (continued)
+ 85 | <form
+ 86 | onSubmit={handleSave}
+ 87 | onClick={(e) => e.stopPropagation()}
+ 88 | className="w-full max-w-[380px] bg-[#424242] text-zinc-100 rounded-md shadow-2xl border border-white/
+ 10 p-5"
+ 89 | >
+ 90 | {/* Top Config Name + Pencil + LOAD CONFIGURATION */}
+ 91 | <div className="space-y-3 pb-4 border-b border-white/30">
+ 92 | <div className="flex items-center justify-between gap-2">
+ 93 | {editingName ? (
+ 94 | <div className="flex items-center gap-2 flex-1">
+ 95 | <input
+ 96 | type="text"
+ 97 | value={configName}
+ 98 | onChange={(e) => setConfigName(e.target.value)}
+ 99 | onBlur={() => setEditingName(false)}
+ 100 | autoFocus
+ 101 | className="flex-1 bg-transparent border-b border-[#38bdf8] text-sm font-medium text-[#38bdf
+ 8] py-0.5 focus:outline-none"
+ 102 | />
+ 103 | <button
+ 104 | type="button"
+ 105 | onClick={() => setEditingName(false)}
+ 106 | className="text-[#38bdf8] hover:text-white"
+ 107 | aria-label="Confirm config name"
+ 108 | >
+ 109 | <Check className="w-4 h-4" />
+ 110 | </button>
+ 111 | </div>
+ 112 | ) : (
+ 113 | <span className="text-sm font-medium text-[#29b6f6] truncate">{configName}</span>
+ 114 | )}
+ 115 | 
+ 116 | <button
+ 117 | type="button"
+ 118 | onClick={() => setEditingName(true)}
+ 119 | className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-900 hover:bg-white/1
+ 0 hover:text-white transition-colors shrink-0"
+ 120 | aria-label="Rename configuration"
+ 121 | title="Rename configuration"
+ 122 | >
+ 123 | <Pencil className="w-4 h-4 fill-current" />
+ 124 | </button>
+ 125 | </div>
+ 126 | 
+ 127 | <div className="flex items-center gap-2">
+ 128 | <button
+ 129 | type="button"
+ 130 | onClick={() => setShowLoadList((prev) => !prev)}
+ 131 | className="px-3.5 py-2 rounded bg-[#616161] hover:bg-[#707070] text-[#f43f5e] text-xs font-bold
+ tracking-wide shadow-xs transition-colors"
+ 132 | >
+ 133 | LOAD CONFIGURATION
+ 134 | </button>
+ 135 | <button
+ 136 | type="button"
+ 137 | onClick={() => {
+ 138 | const next = buildNextSettings();
+ 139 | const newName = `Config ${savedConfigs.length}`;
+ 140 | onSaveAsNewConfig(newName, next);
+ 141 | setConfigName(newName);
+ 142 | }}
+ 143 | className="px-2.5 py-2 rounded bg-white/10 hover:bg-white/15 text-zinc-200 text-xs font-medium 
+ inline-flex items-center gap-1 transition-colors"
+ 144 | title="Save current targets and settings as a new preset"
+ 145 | >
+ 146 | <Plus className="w-3.5 h-3.5" />
+ 147 | <span>Save New</span>
+ 148 | </button>
+ 149 | </div>
+ 150 | 
+ 151 | {showLoadList && (
+ 152 | <div className="mt-2 rounded bg-[#333333] border border-white/10 p-2 space-y-1 max-h-40 overflow-
+ y-auto">
+ 153 | <div className="flex items-center justify-between px-1 pb-1 text-[11px] text-zinc-400">
+ 154 | <span className="inline-flex items-center gap-1">
+ 155 | <FolderOpen className="w-3 h-3" />
+ 156 | <span>Saved Configurations</span>
+ 157 | </span>
+ 158 | <button
+ 159 | type="button"
+ 160 | onClick={() => setShowLoadList(false)}
+ 161 | className="text-zinc-400 hover:text-white"
+ 162 | aria-label="Close config list"
+ 163 | >
+ 164 | <X className="w-3.5 h-3.5" />
+ 165 | </button>
+ 166 | </div>
+ 167 | {savedConfigs.length === 0 ? (
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 25 of 28 Part 5 - Full AutoClickerSettingsModal Component (src/components/AutoClickerSettingsModal.tsx) (continued)
+ 168 | <p className="text-[11px] text-zinc-400 px-2 py-2 text-center">
+ 169 | No saved presets yet. Tap &ldquo;Save New&rdquo; to store one.
+ 170 | </p>
+ 171 | ) : (
+ 172 | savedConfigs.map((cfg) => (
+ 173 | <div
+ 174 | key={cfg.id}
+ 175 | className="flex items-center justify-between gap-2 px-2 py-1.5 rounded hover:bg-white/5"
+ 176 | >
+ 177 | <button
+ 178 | type="button"
+ 179 | onClick={() => {
+ 180 | onLoadConfig(cfg);
+ 181 | setConfigName(cfg.name);
+ 182 | setStopCondition(cfg.stopCondition);
+ 183 | setDurationSeconds(cfg.durationSeconds);
+ 184 | setHoursDraft(String(Math.floor(cfg.durationSeconds / 3600)));
+ 185 | setMinsDraft(String(Math.floor((cfg.durationSeconds % 3600) / 60)));
+ 186 | setSecsDraft(String(cfg.durationSeconds % 60));
+ 187 | setCyclesDraft(String(cfg.maxCycles));
+ 188 | setAntiDetection(cfg.antiDetection);
+ 189 | setShowLoadList(false);
+ 190 | }}
+ 191 | className="flex-1 text-left text-xs text-zinc-100 truncate"
+ 192 | >
+ 193 | <span className="font-semibold text-[#29b6f6]">{cfg.name}</span>
+ 194 | <span className="text-zinc-400 ml-2">
+ 195 | | {cfg.steps.length} taps |{' '}
+ 196 | {cfg.stopCondition === 'cycles'
+ 197 | ? `${cfg.maxCycles} cycles`
+ 198 | : cfg.stopCondition === 'time'
+ 199 | ? formatHms(cfg.durationSeconds)
+ 200 | : 'Indefinite'}
+ 201 | </span>
+ 202 | </button>
+ 203 | {savedConfigs.length > 1 && (
+ 204 | <button
+ 205 | type="button"
+ 206 | onClick={() => onDeleteConfig(cfg.id)}
+ 207 | className="text-zinc-400 hover:text-rose-400"
+ 208 | aria-label={`Delete ${cfg.name}`}
+ 209 | >
+ 210 | <Trash2 className="w-3.5 h-3.5" />
+ 211 | </button>
+ 212 | )}
+ 213 | </div>
+ 214 | ))
+ 215 | )}
+ 216 | </div>
+ 217 | )}
+ 218 | </div>
+ 219 | 
+ 220 | {/* Stop after Section */}
+ 221 | <div className="py-4 border-b border-white/30 space-y-3.5">
+ 222 | <div>
+ 223 | <h3 className="text-lg font-bold text-white leading-tight">Stop after</h3>
+ 224 | <p className="text-xs text-zinc-200 mt-0.5">Choose a condition to stop</p>
+ 225 | </div>
+ 226 | 
+ 227 | {/* Radio 1: Run indefinitely */}
+ 228 | <button
+ 229 | type="button"
+ 230 | onClick={() => setStopCondition('indefinite')}
+ 231 | className="w-full flex items-center gap-3.5 text-left py-1"
+ 232 | >
+ 233 | <span
+ 234 | className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+ 235 | stopCondition === 'indefinite' ? 'border-[#f43f5e]' : 'border-zinc-300'
+ 236 | }`}
+ 237 | >
+ 238 | {stopCondition === 'indefinite' && (
+ 239 | <span className="w-2.5 h-2.5 rounded-full bg-[#f43f5e]" />
+ 240 | )}
+ 241 | </span>
+ 242 | <span className="text-sm text-zinc-100">Run indefinitely</span>
+ 243 | </button>
+ 244 | 
+ 245 | {/* Radio 2: Amount of time */}
+ 246 | <div className="space-y-2">
+ 247 | <div className="flex items-center gap-3.5 py-1">
+ 248 | <button
+ 249 | type="button"
+ 250 | onClick={() => {
+ 251 | setStopCondition('time');
+ 252 | setEditingTime((prev) => !prev);
+ 253 | }}
+ 254 | className="flex items-center gap-3.5 text-left"
+ 255 | >
+ 256 | <span
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 26 of 28 Part 5 - Full AutoClickerSettingsModal Component (src/components/AutoClickerSettingsModal.tsx) (continued)
+ 257 | className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+ 258 | stopCondition === 'time' ? 'border-[#f43f5e]' : 'border-zinc-300'
+ 259 | }`}
+ 260 | >
+ 261 | {stopCondition === 'time' && (
+ 262 | <span className="w-2.5 h-2.5 rounded-full bg-[#f43f5e]" />
+ 263 | )}
+ 264 | </span>
+ 265 | <span className="text-sm text-zinc-100">Amount of time:</span>
+ 266 | </button>
+ 267 | 
+ 268 | <button
+ 269 | type="button"
+ 270 | onClick={() => {
+ 271 | setStopCondition('time');
+ 272 | setEditingTime((prev) => !prev);
+ 273 | }}
+ 274 | className="text-sm font-medium text-[#29b6f6] hover:underline tabular-nums"
+ 275 | >
+ 276 | {formatHms(durationSeconds)}
+ 277 | </button>
+ 278 | </div>
+ 279 | 
+ 280 | {stopCondition === 'time' && editingTime && (
+ 281 | <div className="ml-8 flex items-center gap-2 bg-[#333333] border border-white/10 rounded px-3 p
+ y-2">
+ 282 | <div className="flex flex-col items-center">
+ 283 | <span className="text-[10px] text-zinc-400">HH</span>
+ 284 | <input
+ 285 | type="number"
+ 286 | min={0}
+ 287 | max={23}
+ 288 | value={hoursDraft}
+ 289 | onChange={(e) => {
+ 290 | setHoursDraft(e.target.value);
+ 291 | commitTimeDraft(e.target.value, minsDraft, secsDraft);
+ 292 | }}
+ 293 | className="w-11 bg-transparent border-b border-zinc-400 text-center text-sm text-white ta
+ bular-nums focus:outline-none focus:border-[#29b6f6]"
+ 294 | />
+ 295 | </div>
+ 296 | <span className="text-zinc-400 font-bold mt-3">:</span>
+ 297 | <div className="flex flex-col items-center">
+ 298 | <span className="text-[10px] text-zinc-400">MM</span>
+ 299 | <input
+ 300 | type="number"
+ 301 | min={0}
+ 302 | max={59}
+ 303 | value={minsDraft}
+ 304 | onChange={(e) => {
+ 305 | setMinsDraft(e.target.value);
+ 306 | commitTimeDraft(hoursDraft, e.target.value, secsDraft);
+ 307 | }}
+ 308 | className="w-11 bg-transparent border-b border-zinc-400 text-center text-sm text-white ta
+ bular-nums focus:outline-none focus:border-[#29b6f6]"
+ 309 | />
+ 310 | </div>
+ 311 | <span className="text-zinc-400 font-bold mt-3">:</span>
+ 312 | <div className="flex flex-col items-center">
+ 313 | <span className="text-[10px] text-zinc-400">SS</span>
+ 314 | <input
+ 315 | type="number"
+ 316 | min={0}
+ 317 | max={59}
+ 318 | value={secsDraft}
+ 319 | onChange={(e) => {
+ 320 | setSecsDraft(e.target.value);
+ 321 | commitTimeDraft(hoursDraft, minsDraft, e.target.value);
+ 322 | }}
+ 323 | className="w-11 bg-transparent border-b border-zinc-400 text-center text-sm text-white ta
+ bular-nums focus:outline-none focus:border-[#29b6f6]"
+ 324 | />
+ 325 | </div>
+ 326 | </div>
+ 327 | )}
+ 328 | </div>
+ 329 | 
+ 330 | {/* Radio 3: Number of cycles */}
+ 331 | <div className="flex items-center gap-3.5 py-1">
+ 332 | <button
+ 333 | type="button"
+ 334 | onClick={() => setStopCondition('cycles')}
+ 335 | className="flex items-center gap-3.5 text-left"
+ 336 | >
+ 337 | <span
+ 338 | className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+ 339 | stopCondition === 'cycles' ? 'border-[#f43f5e]' : 'border-zinc-300'
+ 340 | }`}
+ 341 | >
+Cubig Browser - Auto Clicker Full Code (1 to 10) Page 27 of 28 Part 5 - Full AutoClickerSettingsModal Component (src/components/AutoClickerSettingsModal.tsx) (continued)
+ 342 | {stopCondition === 'cycles' && (
+ 343 | <span className="w-2.5 h-2.5 rounded-full bg-[#f43f5e]" />
+ 344 | )}
+ 345 | </span>
+ 346 | <span className="text-sm text-zinc-100">Number of cycles:</span>
+ 347 | </button>
+ 348 | 
+ 349 | <input
+ 350 | type="number"
+ 351 | min={1}
+ 352 | max={99999}
+ 353 | value={cyclesDraft}
+ 354 | onFocus={() => setStopCondition('cycles')}
+ 355 | onChange={(e) => {
+ 356 | setStopCondition('cycles');
+ 357 | setCyclesDraft(e.target.value);
+ 358 | }}
+ 359 | aria-label="Number of cycles"
+ 360 | className="w-24 bg-transparent border-b border-zinc-300 focus:border-[#f43f5e] text-center text
+ -sm font-medium text-white py-0.5 focus:outline-none tabular-nums"
+ 361 | />
+ 362 | </div>
+ 363 | </div>
+ 364 | 
+ 365 | {/* Anti-detection Checkbox */}
+ 366 | <div className="py-3.5 border-b border-white/30">
+ 367 | <button
+ 368 | type="button"
+ 369 | onClick={() => setAntiDetection((a) => !a)}
+ 370 | className="w-full flex items-center gap-3.5 text-left"
+ 371 | >
+ 372 | <span
+ 373 | className={`w-4.5 h-4.5 rounded-[3px] border-2 flex items-center justify-center shrink-0 transi
+ tion-colors ${
+ 374 | antiDetection
+ 375 | ? 'bg-[#f43f5e] border-[#f43f5e] text-white'
+ 376 | : 'border-zinc-300 bg-transparent'
+ 377 | }`}
+ 378 | >
+ 379 | {antiDetection && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+ 380 | </span>
+ 381 | <span className="text-sm text-zinc-100">Anti-detection</span>
+ 382 | </button>
+ 383 | </div>
+ 384 | 
+ 385 | {/* CANCEL / SAVE Footer */}
+ 386 | <div className="flex items-center justify-end gap-5 pt-4">
+ 387 | <button
+ 388 | type="button"
+ 389 | onClick={onClose}
+ 390 | className="text-xs font-bold tracking-wider text-zinc-300 hover:text-white px-2 py-1 transition-c
+ olors"
+ 391 | >
+ 392 | CANCEL
+ 393 | </button>
+ 394 | <button
+ 395 | type="submit"
+ 396 | className="text-xs font-bold tracking-wider text-[#f43f5e] hover:text-rose-300 px-2 py-1 transiti
+ on-colors"
+ 397 | >
+ 398 | SAVE
+ 399 | </button>
+ 400 | </div>
+ 401 | </form>
+ 402 | </div>
+ 403 | );
+ 404 | };
+ 405 | 
+Cubig Browser - Auto Clicker Full Code (1 to 10)

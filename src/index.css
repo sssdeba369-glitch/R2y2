@@ -1,0 +1,262 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes r2y2-float-a {
+  0%, 100% {
+    transform: translateY(0px) rotate(-4deg);
+  }
+  50% {
+    transform: translateY(-7px) rotate(-2.5deg);
+  }
+}
+
+@keyframes r2y2-float-b {
+  0%, 100% {
+    transform: translateY(0px) rotate(5deg);
+  }
+  50% {
+    transform: translateY(-9px) rotate(3.5deg);
+  }
+}
+
+.animate-r2y2-card-a {
+  animation: r2y2-float-a 6s ease-in-out infinite;
+}
+
+.animate-r2y2-card-b {
+  animation: r2y2-float-b 7s ease-in-out infinite;
+}
+
+.animation-paused {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-r2y2-card-a,
+  .animate-r2y2-card-b {
+    animation: none;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+mark.r2y2-find-mark {
+  background-color: rgba(250, 204, 21, 0.2);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 2px;
+  text-decoration-line: underline;
+  text-decoration-color: #facc15;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 4px;
+  text-decoration-skip-ink: none;
+  box-shadow: 0 2px 0 0 rgba(250, 204, 21, 0.85);
+}
+
+mark.r2y2-find-mark-active {
+  background-color: rgba(250, 204, 21, 0.42);
+  text-decoration-color: #eab308;
+  text-decoration-thickness: 4px;
+  box-shadow: 0 3px 0 0 #facc15, 0 0 0 2px rgba(250, 204, 21, 0.35);
+}
+
+/* ===== Dynamic 30-Theme & Self-Customization Engine ===== */
+:root {
+  --r2y2-bg: #080710;
+  --r2y2-chrome: #0d0b16;
+  --r2y2-surface: #141222;
+  --r2y2-surface-alt: #1b1830;
+  --r2y2-accent: #7c3aed;
+  --r2y2-accent-2: #22d3ee;
+  --r2y2-border: rgba(255, 255, 255, 0.1);
+}
+
+html[data-r2y2-theme] body {
+  background-color: var(--r2y2-bg);
+}
+
+html[data-r2y2-font="serif"] body,
+html[data-r2y2-font="serif"] .font-display {
+  font-family: Georgia, Cambria, "Times New Roman", serif;
+}
+
+html[data-r2y2-font="mono"] body,
+html[data-r2y2-font="mono"] .font-display {
+  font-family: var(--font-mono);
+}
+
+html[data-r2y2-scale="sm"] {
+  font-size: 14.5px;
+}
+
+html[data-r2y2-scale="md"] {
+  font-size: 16px;
+}
+
+html[data-r2y2-scale="lg"] {
+  font-size: 17.5px;
+}
+
+/* Apply chosen background/chrome/surface/accent across existing utility surfaces */
+[data-r2y2-theme] .r2y2-theme-bg {
+  background-color: var(--r2y2-bg) !important;
+}
+
+[data-r2y2-theme] .r2y2-theme-chrome {
+  background-color: var(--r2y2-chrome) !important;
+  border-color: var(--r2y2-border) !important;
+}
+
+[data-r2y2-theme] .r2y2-theme-surface {
+  background-color: var(--r2y2-surface) !important;
+  border-color: var(--r2y2-border) !important;
+}
+
+[data-r2y2-theme] .r2y2-theme-surface-alt {
+  background-color: var(--r2y2-surface-alt) !important;
+  border-color: var(--r2y2-border) !important;
+}
+
+[data-r2y2-theme] .r2y2-theme-accent-bg {
+  background-color: var(--r2y2-accent) !important;
+}
+
+[data-r2y2-theme] .r2y2-theme-progress {
+  background-image: linear-gradient(90deg, var(--r2y2-accent), var(--r2y2-accent-2)) !important;
+}
+
+/* Softly propagate active theme to core dark/light Tailwind surfaces throughout the workspace */
+html[data-r2y2-theme].dark .dark\:bg-\[\#080710\],
+html[data-r2y2-theme].dark .dark\:bg-\[\#0B0A12\],
+html[data-r2y2-theme].dark .dark\:bg-\[\#111018\] {
+  background-color: var(--r2y2-bg) !important;
+}
+
+html[data-r2y2-theme].dark .dark\:bg-\[\#0D0B16\],
+html[data-r2y2-theme].dark .dark\:bg-\[\#07060D\],
+html[data-r2y2-theme].dark .dark\:bg-\[\#171525\] {
+  background-color: var(--r2y2-chrome) !important;
+}
+
+html[data-r2y2-theme].dark .dark\:bg-\[\#141222\],
+html[data-r2y2-theme].dark .dark\:bg-\[\#191724\],
+html[data-r2y2-theme].dark .dark\:bg-\[\#0C0A16\],
+html[data-r2y2-theme].dark .dark\:bg-\[\#201E2B\],
+html[data-r2y2-theme].dark .dark\:bg-\[\#0D0C18\],
+html[data-r2y2-theme].dark .dark\:bg-\[\#0B0A14\] {
+  background-color: var(--r2y2-surface) !important;
+}
+
+html[data-r2y2-theme]:not(.dark) .bg-slate-50 {
+  background-color: var(--r2y2-bg) !important;
+}
+
+html[data-r2y2-theme]:not(.dark) .bg-slate-100,
+html[data-r2y2-theme]:not(.dark) .bg-slate-200\/85,
+html[data-r2y2-theme]:not(.dark) .bg-slate-100\/90 {
+  background-color: var(--r2y2-chrome) !important;
+}
+
+html[data-r2y2-theme]:not(.dark) .bg-white {
+  background-color: var(--r2y2-surface) !important;
+}
+
+html[data-r2y2-theme] .bg-violet-600 {
+  background-color: var(--r2y2-accent) !important;
+}
+
+html[data-r2y2-theme] .hover\:bg-violet-500:hover {
+  filter: brightness(1.1);
+}
+
+html[data-r2y2-theme] .text-violet-500,
+html[data-r2y2-theme] .text-violet-600 {
+  color: var(--r2y2-accent) !important;
+}
+
+html[data-r2y2-theme].dark .dark\:text-violet-300,
+html[data-r2y2-theme].dark .dark\:text-violet-400 {
+  color: var(--r2y2-accent-2) !important;
+}
+
+html[data-r2y2-theme] .border-violet-500 {
+  border-color: var(--r2y2-accent) !important;
+}
+
+/* Corner Radius Customization */
+html[data-r2y2-radius="sharp"] .rounded-2xl,
+html[data-r2y2-radius="sharp"] .rounded-3xl {
+  border-radius: 0.375rem !important;
+}
+html[data-r2y2-radius="sharp"] .rounded-xl {
+  border-radius: 0.25rem !important;
+}
+html[data-r2y2-radius="soft"] .rounded-xl {
+  border-radius: 1.1rem !important;
+}
+html[data-r2y2-radius="soft"] .rounded-2xl {
+  border-radius: 1.5rem !important;
+}
+
+/* New Tab Wallpapers */
+.r2y2-wallpaper-mesh {
+  background-image:
+    radial-gradient(at 15% 20%, color-mix(in srgb, var(--r2y2-accent) 22%, transparent) 0px, transparent 52%),
+    radial-gradient(at 85% 80%, color-mix(in srgb, var(--r2y2-accent-2) 18%, transparent) 0px, transparent 50%);
+}
+
+.r2y2-wallpaper-dots {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--r2y2-accent) 24%, transparent) 1.25px,
+    transparent 1.25px
+  );
+  background-size: 22px 22px;
+}
+
+.r2y2-wallpaper-grid {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--r2y2-accent) 12%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--r2y2-accent) 12%, transparent) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.r2y2-wallpaper-aurora {
+  background-image:
+    radial-gradient(ellipse 80% 45% at 50% -10%, color-mix(in srgb, var(--r2y2-accent) 32%, transparent), transparent 65%),
+    radial-gradient(ellipse 60% 40% at 85% 110%, color-mix(in srgb, var(--r2y2-accent-2) 26%, transparent), transparent 60%);
+}
+
+
+

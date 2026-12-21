@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">R2Y2 Fast Portal</string>
+    <string name="search_hint">Search or enter URL</string>
+    <string name="go">Go</string>
+    <string name="retry_google_signin">Retry Google Sign-In</string>
+    <string name="refresh_page">Refresh Page</string>
+    <string name="auth_fallback_prompt">Still signed out?</string>
+</resources>

@@ -1,0 +1,9 @@
+<resources>
+    <color name="r2y2_bg">#080710</color>
+    <color name="r2y2_surface">#0F0D1B</color>
+    <color name="r2y2_accent">#7C3AED</color>
+    <color name="r2y2_blue">#2563EB</color>
+    <color name="r2y2_amber">#F59E0B</color>
+    <color name="r2y2_text">#F8FAFC</color>
+    <color name="r2y2_muted">#94A3B8</color>
+</resources>

@@ -1,0 +1,261 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isOwner(userId) && isVerified();
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'language', 'theme', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'language', 'theme', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid) && data.uid == userId
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.language in ['en', 'bn']
+        && data.theme in ['dark', 'light']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSite(data, userId, siteId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'slug', 'heroTitle', 'ctaText', 'accentColor', 'status', 'visits', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'slug', 'tagline', 'heroTitle', 'heroSubtitle', 'ctaText', 'accentColor', 'status', 'visits', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == siteId
+        && isValidId(data.ownerId) && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 80 && data.slug.matches('^[a-z0-9\\-]+$')
+        && (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 180))
+        && data.heroTitle is string && data.heroTitle.size() >= 1 && data.heroTitle.size() <= 120
+        && (!('heroSubtitle' in data) || (data.heroSubtitle is string && data.heroSubtitle.size() <= 300))
+        && data.ctaText is string && data.ctaText.size() >= 1 && data.ctaText.size() <= 40
+        && data.accentColor is string && data.accentColor.size() == 7 && data.accentColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.status in ['draft', 'published']
+        && data.visits is int && data.visits >= 0 && data.visits <= 1000000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data, userId, taskId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'category', 'priority', 'completed', 'dueDate', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'category', 'priority', 'completed', 'dueDate', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == taskId
+        && isValidId(data.ownerId) && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.category in ['site', 'office', 'ai', 'general']
+        && data.priority in ['low', 'medium', 'high']
+        && data.completed is bool
+        && data.dueDate is string && data.dueDate.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDoc(data, userId, docId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'folder', 'content', 'wordCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'folder', 'content', 'wordCount', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == docId
+        && isValidId(data.ownerId) && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.folder in ['notes', 'proposals', 'scripts', 'reports']
+        && data.content is string && data.content.size() <= 20000
+        && data.wordCount is int && data.wordCount >= 0 && data.wordCount <= 50000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLedger(data, userId, entryId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'kind', 'amount', 'currency', 'entryDate', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'kind', 'amount', 'currency', 'entryDate', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == entryId
+        && isValidId(data.ownerId) && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.kind in ['income', 'expense']
+        && data.amount is number && data.amount >= 0 && data.amount <= 1000000000
+        && data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 8
+        && data.entryDate is string && data.entryDate.size() >= 1 && data.entryDate.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShortLink(data, userId, linkId) {
+      return data.keys().hasAll(['id', 'ownerId', 'label', 'targetUrl', 'code', 'clicks', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'label', 'targetUrl', 'code', 'clicks', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == linkId
+        && isValidId(data.ownerId) && data.ownerId == userId
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 80
+        && data.targetUrl is string && data.targetUrl.size() >= 1 && data.targetUrl.size() <= 500 && data.targetUrl.matches('^https?://.+')
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 32 && data.code.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.clicks is int && data.clicks >= 0 && data.clicks <= 1000000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAiThread(data, userId, threadId) {
+      return data.keys().hasAll(['id', 'ownerId', 'mode', 'promptPreview', 'lastResponse', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'mode', 'promptPreview', 'lastResponse', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == threadId
+        && isValidId(data.ownerId) && data.ownerId == userId
+        && data.mode in ['partner', 'sites', 'code', 'translate']
+        && data.promptPreview is string && data.promptPreview.size() >= 1 && data.promptPreview.size() <= 160
+        && data.lastResponse is string && data.lastResponse.size() <= 8000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId}/private/profile {
+      allow get: if isOwner(userId);
+      allow create: if isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'language', 'theme', 'updatedAt']);
+      allow delete: if isOwner(userId);
+    }
+
+    match /users/{userId}/sites/{siteId} {
+      allow get: if isOwner(userId) && isValidId(siteId);
+      allow list: if isSignedIn() && request.auth.uid == userId && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) && isValidId(siteId)
+        && isValidSite(incoming(), userId, siteId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId) && isValidId(siteId)
+        && isValidSite(incoming(), userId, siteId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'tagline', 'heroTitle', 'heroSubtitle', 'ctaText', 'accentColor', 'status', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['visits', 'updatedAt'])
+        );
+      allow delete: if isOwner(userId) && isValidId(siteId);
+    }
+
+    match /users/{userId}/tasks/{taskId} {
+      allow get: if isOwner(userId) && isValidId(taskId);
+      allow list: if isSignedIn() && request.auth.uid == userId && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) && isValidId(taskId)
+        && isValidTask(incoming(), userId, taskId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId) && isValidId(taskId)
+        && isValidTask(incoming(), userId, taskId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'priority', 'dueDate', 'completed', 'updatedAt'])
+        );
+      allow delete: if isOwner(userId) && isValidId(taskId);
+    }
+
+    match /users/{userId}/docs/{docId} {
+      allow get: if isOwner(userId) && isValidId(docId);
+      allow list: if isSignedIn() && request.auth.uid == userId && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) && isValidId(docId)
+        && isValidDoc(incoming(), userId, docId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId) && isValidId(docId)
+        && isValidDoc(incoming(), userId, docId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'folder', 'content', 'wordCount', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(docId);
+    }
+
+    match /users/{userId}/ledger/{entryId} {
+      allow get: if isOwner(userId) && isValidId(entryId);
+      allow list: if isSignedIn() && request.auth.uid == userId && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) && isValidId(entryId)
+        && isValidLedger(incoming(), userId, entryId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId) && isValidId(entryId)
+        && isValidLedger(incoming(), userId, entryId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'kind', 'amount', 'currency', 'entryDate', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(entryId);
+    }
+
+    match /users/{userId}/shortLinks/{linkId} {
+      allow get: if isOwner(userId) && isValidId(linkId);
+      allow list: if isSignedIn() && request.auth.uid == userId && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) && isValidId(linkId)
+        && isValidShortLink(incoming(), userId, linkId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId) && isValidId(linkId)
+        && isValidShortLink(incoming(), userId, linkId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['clicks', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['label', 'targetUrl', 'code', 'updatedAt'])
+        );
+      allow delete: if isOwner(userId) && isValidId(linkId);
+    }
+
+    match /users/{userId}/aiThreads/{threadId} {
+      allow get: if isOwner(userId) && isValidId(threadId);
+      allow list: if isSignedIn() && request.auth.uid == userId && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) && isValidId(threadId)
+        && isValidAiThread(incoming(), userId, threadId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId) && isValidId(threadId)
+        && isValidAiThread(incoming(), userId, threadId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['mode', 'promptPreview', 'lastResponse', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(threadId);
+    }
+  }
+}

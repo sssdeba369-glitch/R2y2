@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.R2Y2FastPortal" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/r2y2_accent</item>
+        <item name="colorPrimaryVariant">@color/r2y2_surface</item>
+        <item name="colorSecondary">@color/r2y2_blue</item>
+        <item name="android:windowBackground">@color/r2y2_bg</item>
+        <item name="android:statusBarColor">@color/r2y2_surface</item>
+        <item name="android:navigationBarColor">@color/r2y2_bg</item>
+    </style>
+</resources>

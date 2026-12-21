@@ -1,0 +1,6 @@
+{
+  "name": "R2Y2 Workspace",
+  "description": "High-speed R2Y2 workspace with real authentication, Sites Studio, Office tools, Software Hub, and AI Partner.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
